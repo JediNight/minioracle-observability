@@ -1,0 +1,25 @@
+# Root App-of-ApplicationSets. Applied once (task up / kubectl apply); ArgoCD
+# then auto-discovers every gitops/**/applicationset.yaml and manages it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: file:///mnt/minioracle-observability
+    targetRevision: HEAD
+    path: gitops
+    directory:
+      recurse: true
+      include: '{**/applicationset.yaml}'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,44 @@
+# Adopt the Terraform-seeded Cilium into GitOps (Reflexion C2).
+# - Multi-source: chart from helm.cilium.io, values from this repo (same file
+#   the Terraform seed used, so no config drift).
+# - ServerSideApply lets ArgoCD share field ownership with the Helm install.
+# - prune:false — NEVER let ArgoCD garbage-collect the CNI.
+# - wave -10 so Cilium is reconciled before anything that needs networking.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cilium
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: cilium
+      annotations:
+        argocd.argoproj.io/sync-wave: "-10"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://helm.cilium.io
+          chart: cilium
+          targetRevision: 1.19.6
+          helm:
+            valueFiles:
+              - $values/gitops/platform/cilium/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - ServerSideApply=true
+          - CreateNamespace=false
