@@ -21,7 +21,7 @@ tasks:
           fi
         done
         if [ "$missing" -eq 0 ]; then echo "all tools present"; else exit 1; fi
-      - docker info >/dev/null 2>&1 && echo "docker: running" || { echo "docker: NOT running"; exit 1; }
+      - 'docker info >/dev/null 2>&1 && echo "docker running" || { echo "docker NOT running"; exit 1; }'
 
   up:
     desc: Zero-to-running local platform (bootstrap + GitOps handoff)
