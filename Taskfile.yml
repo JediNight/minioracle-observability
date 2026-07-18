@@ -1,0 +1,53 @@
+version: '3'
+
+vars:
+  CLUSTER_NAME: minioracle
+  REPO_MOUNT: /mnt/minioracle-observability
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  check:
+    desc: Verify required tools are on PATH
+    cmds:
+      - |
+        missing=0
+        for t in kind kubectl helm kustomize cilium hubble terraform docker uv; do
+          if ! command -v "$t" >/dev/null 2>&1; then
+            echo "MISSING: $t"; missing=1
+          fi
+        done
+        if [ "$missing" -eq 0 ]; then echo "all tools present"; else exit 1; fi
+      - docker info >/dev/null 2>&1 && echo "docker: running" || { echo "docker: NOT running"; exit 1; }
+
+  up:
+    desc: Zero-to-running local platform (bootstrap + GitOps handoff)
+    deps: [check]
+    cmds:
+      - kind create cluster --config kind-config.yaml
+      - cd terraform && terraform init -upgrade && terraform apply -auto-approve
+      - cilium status --wait
+      - task: status
+
+  down:
+    desc: Tear everything down
+    cmds:
+      - cd terraform && terraform destroy -auto-approve || true
+      - kind delete cluster --name {{.CLUSTER_NAME}}
+
+  reset:
+    desc: Full down + up
+    cmds:
+      - task: down
+      - task: up
+
+  status:
+    desc: Show cluster + bootstrap status
+    cmds:
+      - kubectl get nodes
+      - kubectl -n kube-system get pods -l k8s-app=cilium 2>/dev/null || true
+      - kubectl get applications -n argocd 2>/dev/null || echo "(no argocd apps yet)"
+      - 'echo "ArgoCD UI: http://localhost:8080 (admin / minioracle-admin)"'

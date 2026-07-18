@@ -1,0 +1,15 @@
+# Pinned toolchain for the MiniOracle observability platform.
+# Versions verified present on the build machine 2026-07-18.
+# cilium-cli + hubble are installed via Homebrew (not mise) — see README.
+[tools]
+kind = "0.24.0"
+kubectl = "1.31.0"
+helm = "3.16.1"
+kustomize = "5.4.3"
+terraform = "1.9.8"
+task = "3.38.0"
+python = "3.12"
+uv = "latest"
+
+[env]
+KUBECONFIG = "{{config_root}}/.kube/config"
