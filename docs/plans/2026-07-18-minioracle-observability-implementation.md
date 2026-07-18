@@ -162,11 +162,11 @@ nodes:
       - { containerPort: 30080, hostPort: 8080, protocol: TCP }   # ArgoCD UI
       - { containerPort: 30081, hostPort: 8081, protocol: TCP }   # Cilium Gateway (HTTP)
     extraMounts:
-      - { hostPath: ., containerPath: /mnt/minioracle-observability, readOnly: true }
+      - { hostPath: /Users/toksfawibe/Documents/minioracle-observability, containerPath: /mnt/minioracle-observability, readOnly: true }  # absolute path required
   - role: worker
     labels: { workload: applications }
     extraMounts:
-      - { hostPath: ., containerPath: /mnt/minioracle-observability, readOnly: true }
+      - { hostPath: /Users/toksfawibe/Documents/minioracle-observability, containerPath: /mnt/minioracle-observability, readOnly: true }  # absolute path required
 ```
 
 **Step 2: Verify (create the cluster)**
@@ -223,13 +223,34 @@ git commit -m "feat: Cilium seed values (kube-proxy replacement, Hubble, Gateway
 **Files:**
 - Create: `terraform/main.tf`, `terraform/versions.tf`, `terraform/argocd-values.yaml`
 
-**Step 1: Write `versions.tf`** — providers `helm ~> 2.x`, `kubernetes ~> 2.x`, both configured against kubeconfig context `kind-minioracle`.
+**Step 1: Write `versions.tf`** — providers `hashicorp/helm` and
+`hashicorp/kubernetes`, both configured against kubeconfig context
+`kind-minioracle`. **Verify the current major of `hashicorp/helm`** before
+pinning — it moved to **v3.x** (the `helm_release` schema changed from v2);
+`terraform init` will tell you. Pin the exact resolved version.
 
 **Step 2: Write `main.tf`** with ordered resources:
 
+> **Reflexion fix C4 (ordering) + C2 (ownership handoff):** Gateway API CRDs
+> must be applied **before** the Cilium release (Cilium reads them at install
+> when `gatewayAPI.enabled: true`). And because `task up` re-runs
+> `terraform apply` every time while ArgoCD *also* manages Cilium, the seed
+> release carries `lifecycle { ignore_changes = all }` — Terraform installs it
+> once and never fights ArgoCD thereafter. Pin the Gateway API version to the
+> one the pinned Cilium version supports (check the Cilium release notes).
+
 ```hcl
+# 0) Gateway API CRDs FIRST — Cilium's gatewayAPI feature needs them at install.
+resource "null_resource" "gateway_api_crds" {
+  provisioner "local-exec" {
+    # Pin to the version matching the chosen Cilium release (see Cilium docs).
+    command = "kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/<pin-matching-cilium>/standard-install.yaml"
+  }
+}
+
 # 1) Cilium seed (imperative install of the CNI — breaks the bootstrap paradox)
 resource "helm_release" "cilium" {
+  depends_on = [null_resource.gateway_api_crds]
   name       = "cilium"
   repository = "https://helm.cilium.io"
   chart      = "cilium"
@@ -238,13 +259,8 @@ resource "helm_release" "cilium" {
   values     = [file("${path.module}/cilium-values.yaml")]
   wait       = true
   timeout    = 300
-}
-
-# Gateway API CRDs must exist before Cilium's gatewayAPI feature is usable.
-resource "null_resource" "gateway_api_crds" {
-  provisioner "local-exec" {
-    command = "kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.1.0/standard-install.yaml"
-  }
+  # Seed once; ArgoCD (wave -10, ServerSideApply) owns config from here on.
+  lifecycle { ignore_changes = all }
 }
 
 # 2) local-path-provisioner as default StorageClass
@@ -379,12 +395,22 @@ spec:
 
 **Step 1:** ApplicationSet (list generator, element `cluster: localdev`) → Application with:
 - `sync-wave: "-10"` annotation
-- Helm source: same `cilium/cilium` chart + **the same values file** (reference `gitops/platform/cilium/values.yaml`, a copy of `terraform/cilium-values.yaml`)
-- `syncPolicy.automated` + `ServerSideApply=true`
+- Helm source: same `cilium/cilium` chart + **the same values file** (reference `gitops/platform/cilium/values.yaml`, a copy of `terraform/cilium-values.yaml` — keep the two byte-identical, or the two managers will thrash the diff)
+- `syncPolicy.automated` + **`syncOptions: [ServerSideApply=true]`** (required — SSA lets ArgoCD take over field management from the Helm-installed objects cleanly)
 
-**Design note:** ArgoCD sees the release already matches the seed → marks Synced/Healthy → henceforth manages Cilium via GitOps.
+**Design note (the real handoff, per Reflexion C2):** Terraform installed the
+seed with `ignore_changes = all` (Task 1.3) so it never re-reconciles Cilium.
+ArgoCD then owns the objects via Server-Side Apply — it becomes the field
+manager for the manifests. There is **one** deliberate seam: the Helm *release
+secret* still belongs to Terraform's install; ArgoCD manages the rendered
+objects, not the Helm release. That's fine as long as (a) values stay identical
+and (b) Terraform never re-applies Cilium. Do **not** also add a `helm_release`
+re-apply for Cilium anywhere else.
 
-**Step 2: Verify** after commit + `git` HEAD update, `kubectl get app -n argocd` shows `cilium` Synced/Healthy, no Cilium pod churn.
+**Step 2: Verify** after commit + `git` HEAD update, `kubectl get app -n argocd`
+shows `cilium` Synced/Healthy, and over two `task up` cycles there is **no
+Cilium pod churn** and no ArgoCD `OutOfSync`/`SharedResourceWarning`. If you see
+field-manager conflicts, the values files have drifted — re-sync them.
 
 **Step 3: Commit** `git add gitops/platform/cilium && git commit -m "feat: adopt Cilium into GitOps (wave -10)"`
 
@@ -404,9 +430,35 @@ spec:
 **Files:**
 - Create: `gitops/platform/gateway/base/gateway.yaml`, `gitops/platform/gateway/base/hubble-route.yaml`, `applicationset.yaml`, overlay
 
-**Step 1:** Define a `Gateway` (gatewayClassName `cilium`, HTTP listener on 80 mapped via the kind 30081→8081 NodePort path) + an `HTTPRoute` for Hubble UI. `sync-wave: "-5"`.
+> **Reflexion fix C3:** a Cilium `Gateway` provisions a `type: LoadBalancer`
+> Service, which on bare KIND stays **`Pending`** (no LB). So the Gateway is a
+> real *in-cluster L7* demo, but host access is **not** automatic. Two honest
+> options — pick one:
+> - **Simple (default):** access all UIs via `kubectl port-forward`, wrapped in
+>   a `task ui` helper. Ship this.
+> - **Bonus (real LB):** enable **Cilium L2 announcements**
+>   (`CiliumL2AnnouncementPolicy` + an `ipam` LB pool on the kind docker
+>   subnet), then the Gateway's LoadBalancer gets an address reachable from the
+>   host. Add only if time allows.
 
-**Step 2: Verify** `cilium status` shows Gateway API enabled; `kubectl get gateway,httproute -A`; Hubble UI reachable via port-forward as fallback.
+**Step 1:** Define a `Gateway` (gatewayClassName `cilium`, HTTP listener on 80)
++ `HTTPRoute`s for Hubble UI / Grafana / ArgoCD. `sync-wave: "-5"`. Add the
+`task ui` helper to the Taskfile:
+
+```yaml
+  ui:
+    desc: Port-forward the UIs
+    cmds:
+      - echo "Grafana :3000  Hubble :12000  ArgoCD :8080"
+      - kubectl -n observability port-forward svc/grafana 3000:80 &
+      - cilium hubble ui &
+      - 'echo "ArgoCD already on http://localhost:8080"'
+```
+
+**Step 2: Verify** `cilium status` shows Gateway API enabled;
+`kubectl get gateway,httproute -A` (Gateway may show no address on bare KIND —
+expected); UIs reachable via `task ui`. If you did the L2 bonus, the Gateway
+Service shows an external IP.
 
 **Step 3: Commit** `git commit -m "feat: Cilium Gateway + Hubble UI route (wave -5)"`
 
@@ -644,6 +696,15 @@ groups:
 
 > Real unit tests here. Each service: `services/<name>/{app/,tests/,pyproject.toml,Dockerfile}`. Use `uv`. OTel via `opentelemetry-instrument` auto-instrumentation + explicit metrics.
 
+> **Reflexion fix C1 — node addressing (CRITICAL):** the aggregator must reach
+> **every** oracle-node to collect N independent observations. A `Deployment`
+> behind a ClusterIP would load-balance each call to *one random pod*, yielding
+> a single observation, not N — which silently breaks `oracle_nodes_responded`,
+> deviation, and the whole "network of nodes" premise. Therefore **oracle-node
+> is a `StatefulSet` + a headless `Service`** (`clusterIP: None`), giving each
+> pod stable DNS (`oracle-node-0.oracle-node.minioracle.svc`, `-1`, `-2`, …).
+> The aggregator iterates `NODE_COUNT` ordinals and calls each pod directly.
+
 ### Task 7.1: data-feed-adapter — price + fault injection (TDD)
 
 **Files:**
@@ -653,20 +714,35 @@ groups:
 
 ```python
 # tests/test_pricing.py
+import random
 from app.pricing import next_price, should_fault
 
 def test_price_walks_within_bounds():
-    p = next_price(prev=100.0, seed=1)
+    rng = random.Random(1)
+    p = next_price(prev=100.0, rng=rng)
     assert 90.0 <= p <= 110.0          # ±10% random walk
 
-def test_fault_rate_respected():
-    faults = sum(should_fault(rate=0.3, seed=i) for i in range(1000))
-    assert 250 <= faults <= 350        # ~30%
+def test_fault_boundary_logic():
+    # Deterministic threshold test — no reliance on hash uniformity.
+    assert should_fault(rate=1.0, draw=0.99) is True    # always faults
+    assert should_fault(rate=0.0, draw=0.01) is False   # never faults
+    assert should_fault(rate=0.3, draw=0.29) is True    # draw < rate → fault
+    assert should_fault(rate=0.3, draw=0.31) is False   # draw ≥ rate → ok
+
+def test_fault_rate_statistical():
+    # Proper sampling with one seeded RNG (Reflexion M2: not per-seed determinism).
+    rng = random.Random(42)
+    faults = sum(should_fault(rate=0.3, draw=rng.random()) for _ in range(2000))
+    assert 540 <= faults <= 660        # ~30% ± tolerance on a real sample
 ```
+
+`should_fault(rate, draw)` is pure threshold logic (`draw < rate`); the
+randomness lives in the caller's RNG, so the unit test is deterministic and the
+statistical test samples honestly.
 
 **Step 2: Run → FAIL** `cd services/data-feed-adapter && uv run pytest -v` → ImportError.
 
-**Step 3: Implement `app/pricing.py`** — `next_price` (bounded random walk) + `should_fault` (deterministic given seed).
+**Step 3: Implement `app/pricing.py`** — `next_price(prev, rng)` (bounded ±10% random walk using the passed RNG) + `should_fault(rate, draw)` (pure threshold: `draw < rate`). Keep randomness in the caller so both are unit-testable.
 
 **Step 4: Run → PASS.**
 
@@ -697,7 +773,10 @@ def test_fault_rate_respected():
 
 **Step 2–4:** Red → implement → green.
 
-**Step 5:** FastAPI + background ticker: each round fans out to oracle-node replicas (start root span), computes median, updates gauges (`oracle_price`, `oracle_round_deviation_pct`, `oracle_round_duration_seconds`, `oracle_nodes_responded`, `oracle_feed_staleness_seconds`), logs round result with `trace_id`, and **writes the answer to Postgres** (M8 wires the DB; guard behind `DB_ENABLED` env so this task is testable without a DB). Health + `/metrics`.
+**Step 5:** FastAPI + background ticker: each round fans out to **each
+oracle-node pod by ordinal DNS** (`oracle-node-{i}.oracle-node.minioracle.svc`
+for `i in range(NODE_COUNT)`; concurrent `httpx` calls, per-node child spans off
+the root span), computes median, updates gauges (`oracle_price`, `oracle_round_deviation_pct`, `oracle_round_duration_seconds`, `oracle_nodes_responded`, `oracle_feed_staleness_seconds`), logs round result with `trace_id`, and **writes the answer to Postgres** (M8 wires the DB; guard behind `DB_ENABLED` env so this task is testable without a DB). Health + `/metrics`.
 
 **Step 6: Commit** `git commit -m "feat: aggregator round loop + oracle SLIs"`
 
@@ -717,13 +796,42 @@ def test_fault_rate_respected():
 
 **Files:** `gitops/apps/{aggregator,oracle-node,data-feed-adapter}/{base,overlays/localdev}`, one `applicationset.yaml` per app (or a single multi-source one)
 
-**Step 1:** For each: Deployment (ClusterIP:8000, prometheus scrape annotations, health probes, `images: newTag: local`), Service. oracle-node `replicas: 3`. Namespace `minioracle`. `sync-wave: "4"`.
+**Step 1:** Namespace `minioracle`, `sync-wave: "4"`, prometheus scrape
+annotations + health probes + `images: newTag: local` throughout.
+- **aggregator, data-feed-adapter:** `Deployment` + ClusterIP Service :8000
+  (`NODE_COUNT` env on the aggregator).
+- **oracle-node (per Reflexion C1):** `StatefulSet` with `replicas: 3`, a
+  **headless Service** (`clusterIP: None`, `serviceName: oracle-node`) so each
+  pod is addressable at `oracle-node-{0,1,2}.oracle-node.minioracle.svc:8000`.
 
 **Step 2: Verify** after commit: `kubectl -n minioracle get pods` all Running; `hubble observe --namespace minioracle` shows aggregator→node→adapter flows; Tempo shows a 3-hop trace; Grafana MiniOracle dashboard populates; vmalert rules can now fire.
 
 **Step 3: Commit** `git commit -m "feat: MiniOracle ArgoCD apps (wave 4)"`
 
-**Milestone 7 verification:** open Tempo → find one trace spanning aggregator→oracle-node→data-feed-adapter; MiniOracle dashboard shows live price + deviation.
+### Task 7.6: Demonstrate the service mesh (Reflexion M1)
+
+> The design claims sidecar-free mTLS + L7 policy — this task makes it real
+> instead of a slogan.
+
+**Files:** `gitops/apps/policy/{l7-policy.yaml,applicationset.yaml}`
+
+**Step 1:** Apply a `CiliumNetworkPolicy` that (a) restricts `data-feed-adapter`
+to accept traffic **only** from `oracle-node` (identity-based), and (b) adds an
+**L7 HTTP rule** allowing only `GET /price` and `GET /healthz`. Enable
+**mutual authentication** (`authentication.mode: required`) on the oracle-node →
+adapter path to exercise Cilium's mTLS. `sync-wave: "4"`.
+
+**Step 2: Verify:**
+- allowed: oracle-node → adapter `GET /price` succeeds
+- denied (L7): `POST /price` or a random path is dropped (visible in
+  `hubble observe --verdict DROPPED`)
+- denied (identity): a `kubectl run` test pod in `minioracle` calling the
+  adapter directly is dropped
+- mTLS: `cilium status` / Hubble shows the path as authenticated
+
+**Step 3: Commit** `git commit -m "feat: Cilium L7 policy + mTLS between oracle services"`
+
+**Milestone 7 verification:** open Tempo → find one trace spanning aggregator→oracle-node→data-feed-adapter; MiniOracle dashboard shows live price + deviation; the L7 policy drops a disallowed request in Hubble.
 
 ---
 
@@ -823,9 +931,31 @@ def test_fault_rate_respected():
 
 ---
 
-## Risk register / watch-outs (from design + source-project memory)
+## Risk register / watch-outs (from design + source-project memory + Reflexion pass)
 
-- **Resources:** heaviest risk. Ensure Docker/KIND has ≥ 8 GB RAM; trim replicas if pods stay `Pending`.
+- **Resources (Reflexion M3):** heaviest risk. This full stack (Cilium+Hubble +
+  3 VM components + Tempo + Grafana + 2 collectors + Kafka + Strimzi + Postgres +
+  MinIO + catalog + ~6 app pods) realistically needs **12–16 GB** allocated to
+  Docker, not 8. If pods stay `Pending`, trim: ephemeral Kafka (already),
+  `oracle-node` replicas 3→2, VM/Tempo retention/size down, or drop the CDC
+  layer for a lighter demo variant.
+- **Duplicate metrics (Reflexion M4):** app runtime metrics can arrive via
+  *both* OTLP push and vmagent scrape → double-counted series. Split cleanly:
+  emit **business** metrics (`oracle_*`) via **OTLP push only**; let vmagent
+  **scrape** runtime/`/metrics` (process, HTTP-server) only. Don't register the
+  same metric on both paths.
+- **Metric denominator (Reflexion M5):** `AdapterErrorRateHigh` divides
+  `adapter_fetch_errors_total` by the latency histogram `_count`. Ensure errors
+  are counted consistently with what the histogram observes (either record
+  latency for failed fetches too, or use a separate `adapter_fetch_total`
+  counter as the denominator) — otherwise the ratio is skewed.
+- **Version pins (Reflexion — verify, don't trust):** every `<pin-stable>` must
+  be resolved with `helm search repo` / registry before use. Specific ones I may
+  have guessed wrong: `hashicorp/helm` provider major (**v3.x** now),
+  `local-path-provisioner` tag, **Gateway API CRD version must match the pinned
+  Cilium**, VictoriaLogs Grafana plugin id (`victoriametrics-logs-datasource`)
+  and port (`9428`). Treat none as fact until checked.
+- **kind extraMounts:** use an **absolute** `hostPath` (not `.`).
 - **Commit-to-sync:** ArgoCD reads git `HEAD` from the mount — uncommitted manifests won't deploy.
 - **CNI paradox:** never move Cilium's *seed* into ArgoCD; only the *adoption* is GitOps.
 - **Debezium topic naming / converter agreement / Iceberg routing:** apply the exact fixes documented in the source project's memory (topic.naming.strategy, schemas.enable=false on both sides, route-field + regex).

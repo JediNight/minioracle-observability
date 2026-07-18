@@ -40,7 +40,7 @@ oracle network (the telemetry source) layered on top of a ported-to-local
 
 | # | Decision | Choice | Rationale |
 |---|---|---|---|
-| D1 | Metrics backend | **VictoriaMetrics** | Given (migration target); ~7–10× less RAM than Prometheus, horizontal scale without Thanos, MetricsQL ⊇ PromQL |
+| D1 | Metrics backend | **VictoriaMetrics** | Given (migration target); large RAM/disk reduction vs Prometheus (VM's *published benchmarks* claim ~7–10×; verify for our load), horizontal scale without Thanos, MetricsQL ⊇ PromQL |
 | D2 | Logs backend | **VictoriaLogs** | Mature; same-vendor migration story; native Grafana datasource |
 | D3 | Traces backend | **Grafana Tempo** | VictoriaTraces still early; Tempo is proven; local filesystem backend (no S3/MinIO needed for traces) |
 | D4 | Visualization | **Grafana** | One pane of glass across VM + VL + Tempo + Hubble |
@@ -108,7 +108,7 @@ Four layers, deployed bottom-up by ArgoCD sync-waves:
 | Debezium source connector | Postgres WAL → Kafka | `strimzi` | — |
 | Iceberg sink connector | Kafka → Iceberg on MinIO | `strimzi` | — |
 | aggregator | Oracle round leader | `minioracle` | no |
-| oracle-node ×N | Independent oracle nodes | `minioracle` | no |
+| oracle-node ×N | Independent oracle nodes (**StatefulSet + headless Service** so the aggregator can address each pod by ordinal DNS) | `minioracle` | no |
 | data-feed-adapter | Simulated external price API | `minioracle` | no |
 
 ---
@@ -170,8 +170,10 @@ auto-instrumented.
                    fan-out │ request observations (HTTP)
               ┌────────────┼────────────┐
         ┌─────▼─────┐ ┌────▼──────┐ ┌───▼───────┐
-        │oracle-node│ │oracle-node│ │oracle-node│  N replicas = a real network
-        └─────┬─────┘ └────┬──────┘ └───┬───────┘
+        │oracle-node│ │oracle-node│ │oracle-node│  StatefulSet + headless svc;
+        │    -0     │ │    -1     │ │    -2     │  aggregator calls each by
+        └─────┬─────┘ └────┬──────┘ └───┬───────┘  ordinal DNS (NOT a ClusterIP —
+                                                    that would hit one random pod)
               └────────────┼────────────┘
                    fetch   │ price (HTTP)
                   ┌────────▼─────────┐
@@ -226,11 +228,15 @@ the source project's dev profile.
 - **CNI:** Cilium eBPF dataplane with `kubeProxyReplacement`, replacing kindnet
   + iptables kube-proxy. Chosen at cluster birth (`disableDefaultCNI: true`,
   `kubeProxyMode: none`).
-- **Gateway API:** Cilium's native Gateway API implementation exposes the UIs
-  (Grafana, Hubble UI, ArgoCD) through `HTTPRoute`s — no separate ingress
-  controller.
+- **Gateway API:** Cilium's native Gateway API implementation routes the UIs
+  (Grafana, Hubble UI, ArgoCD) via `HTTPRoute`s — no separate ingress
+  controller. Note: on bare KIND a Gateway's `LoadBalancer` Service has no
+  address, so host access is via `kubectl port-forward` (`task ui`) by default;
+  Cilium **L2 announcements** can provide a real LoadBalancer IP as a bonus.
 - **Service mesh:** sidecar-free (eBPF) L7 traffic management + mTLS. No Envoy
-  sidecars → far lighter than Istio on a laptop cluster.
+  sidecars → far lighter than Istio on a laptop cluster. **Demonstrated
+  concretely** by an L7 `CiliumNetworkPolicy` + mutual auth between the oracle
+  services (impl plan Task 7.6) — not just claimed.
 - **Hubble:** the observability layer of Cilium (Relay + UI + metrics).
 
 ---
