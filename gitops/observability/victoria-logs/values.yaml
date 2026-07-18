@@ -1,0 +1,7 @@
+# VictoriaLogs single-node: log storage + query.
+# Listens on :9428 and accepts OTLP logs at /insert/opentelemetry/v1/logs by default.
+server:
+  persistentVolume:
+    enabled: true
+    storageClassName: local-path
+    size: 5Gi
