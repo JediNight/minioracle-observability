@@ -6,8 +6,17 @@ locals {
   kube_context = "kind-minioracle"
 }
 
+# 0) Gateway API CRDs — must exist before Cilium's gatewayAPI feature reconciles
+#    (Cilium's gatewayClass.create="auto" keys off their presence).
+resource "null_resource" "gateway_api_crds" {
+  provisioner "local-exec" {
+    command = "kubectl --context ${local.kube_context} apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.2.1/standard-install.yaml"
+  }
+}
+
 # 1) Cilium seed — imperative CNI install so ArgoCD (and everything) can schedule.
 resource "helm_release" "cilium" {
+  depends_on = [null_resource.gateway_api_crds]
   name       = "cilium"
   repository = "https://helm.cilium.io"
   chart      = "cilium"

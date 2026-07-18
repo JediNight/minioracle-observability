@@ -9,6 +9,8 @@ ipam:
   mode: kubernetes
 operator:
   replicas: 1          # single node-ish local cluster
+gatewayAPI:
+  enabled: true        # requires Gateway API CRDs (installed in bootstrap)
 hubble:
   enabled: true
   relay:
