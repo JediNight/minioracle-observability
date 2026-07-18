@@ -1,0 +1,12 @@
+# VictoriaMetrics single-node: storage + query only.
+# vmagent owns scraping (later task), so the chart's built-in scrape is disabled.
+server:
+  # 7 days retention (units: h/d/w/y; no unit = months).
+  retentionPeriod: "7d"
+  persistentVolume:
+    enabled: true
+    storageClassName: local-path
+    size: 5Gi
+  # Disable chart-managed scraping — VictoriaMetrics is storage/query only.
+  scrape:
+    enabled: false
