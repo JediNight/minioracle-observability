@@ -1,0 +1,29 @@
+# Grafana Tempo single-binary values (chart grafana/tempo 1.24.4, app v2.9.0).
+# Minimal config: local filesystem trace storage + OTLP receivers + persistence.
+tempo:
+  # Store traces on the local filesystem (persisted via the PVC below),
+  # not S3/MinIO.
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+  # Only enable the OTLP receiver (gRPC 4317, HTTP 4318); the OTel Collector
+  # pushes traces here. Maps to Tempo's distributor.receivers.
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+# Persist /var/tempo (traces + WAL) on the local-path StorageClass.
+persistence:
+  enabled: true
+  storageClassName: local-path
+  accessModes:
+    - ReadWriteOnce
+  size: 5Gi

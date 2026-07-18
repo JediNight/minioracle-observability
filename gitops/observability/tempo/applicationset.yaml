@@ -1,0 +1,42 @@
+# Grafana Tempo single-binary (trace storage + query) as a GitOps app.
+# - Multi-source: chart from grafana.github.io/helm-charts, values from this
+#   repo via the $values file:// ref (mirrors the victoria-logs pattern).
+# - wave "1" so Tempo is reconciled early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tempo
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: tempo
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://grafana.github.io/helm-charts
+          chart: tempo
+          targetRevision: 1.24.4
+          helm:
+            valueFiles:
+              - $values/gitops/observability/tempo/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
