@@ -1,0 +1,33 @@
+# Cilium Gateway API — L7 ingress for platform UIs.
+# On kind the LoadBalancer has no external address (no LB implementation), so
+# host access is via `task ui` (port-forward). The Gateway still routes L7
+# traffic through Cilium's envoy in-cluster.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: platform-gw
+  namespace: kube-system
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hubble-ui
+  namespace: kube-system
+spec:
+  parentRefs:
+    - name: platform-gw
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: hubble-ui
+          port: 80

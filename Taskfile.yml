@@ -50,4 +50,16 @@ tasks:
       - kubectl get nodes
       - kubectl -n kube-system get pods -l k8s-app=cilium 2>/dev/null || true
       - kubectl get applications -n argocd 2>/dev/null || echo "(no argocd apps yet)"
-      - 'echo "ArgoCD UI on http://localhost:8090 (admin / minioracle-admin)"'
+      - 'echo "ArgoCD UI on http://localhost:8090 (admin / run: task argocd-password)"'
+
+  argocd-password:
+    desc: Print the ArgoCD initial admin password
+    cmds:
+      - kubectl --context kind-{{.CLUSTER_NAME}} -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+      - echo ""
+
+  ui:
+    desc: Port-forward Hubble UI through the Cilium Gateway to localhost:8091
+    cmds:
+      - 'echo "ArgoCD: http://localhost:8090 | Hubble (via Cilium Gateway): http://localhost:8091"'
+      - kubectl --context kind-{{.CLUSTER_NAME}} -n kube-system port-forward svc/cilium-gateway-platform-gw 8091:80
