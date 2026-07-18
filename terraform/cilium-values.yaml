@@ -1,0 +1,27 @@
+# Cilium seed values (M1 minimal proof).
+# kube-proxy replacement + Hubble. Gateway API is added in M2 (its sync-wave).
+kubeProxyReplacement: true
+# On KIND, Cilium reaches the API server via the control-plane container name
+# on the docker "kind" network (kube-proxy is disabled, so no in-cluster VIP yet).
+k8sServiceHost: minioracle-control-plane
+k8sServicePort: 6443
+ipam:
+  mode: kubernetes
+operator:
+  replicas: 1          # single node-ish local cluster
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  ui:
+    enabled: true
+  metrics:
+    enableOpenMetrics: true       # exposes /metrics for vmagent (M4)
+    enabled:
+      - dns
+      - drop
+      - tcp
+      - flow
+      - port-distribution
+      - icmp
+      - "http:exemplars=true"

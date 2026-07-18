@@ -50,4 +50,4 @@ tasks:
       - kubectl get nodes
       - kubectl -n kube-system get pods -l k8s-app=cilium 2>/dev/null || true
       - kubectl get applications -n argocd 2>/dev/null || echo "(no argocd apps yet)"
-      - 'echo "ArgoCD UI: http://localhost:8080 (admin / minioracle-admin)"'
+      - 'echo "ArgoCD UI on http://localhost:8090 (admin / minioracle-admin)"'

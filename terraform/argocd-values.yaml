@@ -1,0 +1,36 @@
+# ArgoCD for local GitOps. Reads manifests from the repo hostPath mount
+# (file:///mnt/minioracle-observability) — set up for M2's root-appset.
+global:
+  domain: localhost
+
+configs:
+  params:
+    server.insecure: true            # UI over plain HTTP for local NodePort
+  cm:
+    timeout.reconciliation: 5s        # fast local reconcile loop
+    kustomize.buildOptions: --enable-helm
+
+server:
+  service:
+    type: NodePort
+    nodePortHttp: 30080               # -> host 8090 via kind extraPortMapping
+
+# Mount the repo into the repo-server so file:// sources resolve (used in M2).
+repoServer:
+  volumes:
+    - name: local-repo
+      hostPath:
+        path: /mnt/minioracle-observability
+        type: Directory
+  volumeMounts:
+    - name: local-repo
+      mountPath: /mnt/minioracle-observability
+      readOnly: true
+
+# Keep the local footprint small.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  enabled: true

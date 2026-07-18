@@ -1,0 +1,53 @@
+# MiniOracle bootstrap: Cilium seed (breaks the CNI paradox) -> storage -> ArgoCD.
+# The KIND cluster itself is created by `kind create cluster` (Taskfile), because
+# the CNI must be disabled at cluster birth — a raw kind step, not Terraform.
+
+locals {
+  kube_context = "kind-minioracle"
+}
+
+# 1) Cilium seed — imperative CNI install so ArgoCD (and everything) can schedule.
+resource "helm_release" "cilium" {
+  name       = "cilium"
+  repository = "https://helm.cilium.io"
+  chart      = "cilium"
+  version    = "1.19.6"
+  namespace  = "kube-system"
+  values     = [file("${path.module}/cilium-values.yaml")]
+  wait       = true
+  timeout    = 600
+
+  # Seed once. ArgoCD (wave -10, ServerSideApply) owns config from M2 onward,
+  # so repeated `terraform apply` must not fight it.
+  lifecycle {
+    ignore_changes = all
+  }
+}
+
+# 2) local-path-provisioner as the default StorageClass (backs all PVs later).
+resource "null_resource" "local_path_provisioner" {
+  depends_on = [helm_release.cilium]
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      kubectl --context ${local.kube_context} apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.26/deploy/local-path-storage.yaml
+      kubectl --context ${local.kube_context} patch storageclass local-path \
+        -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+    EOT
+  }
+}
+
+# 3) ArgoCD — now schedulable because Cilium is up. This is the M1 proof:
+#    a GitOps controller running on top of the CNI we just seeded.
+resource "helm_release" "argocd" {
+  depends_on       = [helm_release.cilium]
+  name             = "argocd"
+  repository       = "https://argoproj.github.io/argo-helm"
+  chart            = "argo-cd"
+  version          = "10.1.4"
+  namespace        = "argocd"
+  create_namespace = true
+  values           = [file("${path.module}/argocd-values.yaml")]
+  wait             = true
+  timeout          = 600
+}
