@@ -24,14 +24,18 @@ tasks:
       - 'docker info >/dev/null 2>&1 && echo "docker running" || { echo "docker NOT running"; exit 1; }'
 
   build-images:
-    desc: Build the three MiniOracle service images and load them into kind
+    desc: Build the MiniOracle service images + the Iceberg-enabled Connect image, load into kind
     cmds:
       - |
         for svc in data-feed-adapter oracle-node aggregator; do
           echo "==> building ${svc}:local"
           docker build -t "${svc}:local" "services/${svc}"
         done
-      - kind load docker-image data-feed-adapter:local oracle-node:local aggregator:local --name {{.CLUSTER_NAME}}
+      # M8 CDC: the upstream connect image lacks the Iceberg S3/Parquet/Hadoop jars;
+      # this derived image (Dockerfile fetches them from Maven Central) adds them.
+      - echo "==> building data-lake-connect:m8.4-s3fileio"
+      - docker build -t data-lake-connect:m8.4-s3fileio -f gitops/datalake/kafka-connect/Dockerfile gitops/datalake/kafka-connect
+      - kind load docker-image data-feed-adapter:local oracle-node:local aggregator:local data-lake-connect:m8.4-s3fileio --name {{.CLUSTER_NAME}}
 
   up:
     desc: Zero-to-running local platform (bootstrap + GitOps handoff)
