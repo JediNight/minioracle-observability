@@ -5,3 +5,4 @@ resources:
   - data-feed-adapter.yaml
   - oracle-node.yaml
   - aggregator.yaml
+  - adapter-l7-policy.yaml

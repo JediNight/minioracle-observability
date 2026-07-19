@@ -1,0 +1,39 @@
+# Cilium sidecar-free service mesh demo (Reflexion M1: prove the mesh, don't just claim it).
+# Default-deny once this selects the adapter, so EVERY legitimate source is
+# explicitly re-allowed. Enforcement is by Cilium's eBPF dataplane + envoy (L7) —
+# no per-pod sidecars.
+#   - oracle-node may call ONLY GET /price  (POST/other paths -> 403 via L7)
+#   - a non-oracle-node pod is dropped at L3 by identity (Hubble: Policy denied DROPPED)
+#   - vmagent (observability ns) may scrape GET /metrics; kubelet may hit health probes
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: data-feed-adapter-l7
+spec:
+  endpointSelector:
+    matchLabels:
+      app: data-feed-adapter
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: oracle-node
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+          rules:
+            http:
+              - { method: "GET", path: "/price" }
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+          rules:
+            http:
+              - { method: "GET", path: "/metrics" }
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+          rules:
+            http:
+              - { method: "GET", path: "/healthz" }
+              - { method: "GET", path: "/readyz" }
