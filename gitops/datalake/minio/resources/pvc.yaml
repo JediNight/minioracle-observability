@@ -1,0 +1,15 @@
+# Persistent data volume for MinIO, backed by the cluster's default local-path
+# StorageClass. 5Gi is ample for the demo Iceberg warehouse.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-data
+  labels:
+    app: minio
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

@@ -1,0 +1,36 @@
+# MinIO — single-node S3-compatible object store, the storage foundation for the
+# MiniOracle CDC data lake (M8.1). Holds the Iceberg warehouse bucket that the
+# Iceberg REST catalog (M8.2) writes metadata + data files into via S3FileIO.
+# Plain Kustomize (no Helm), mirroring the webhook-receiver app's single-source style.
+# wave "0" so storage reconciles before any consumers (catalog, sinks).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: minio
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: minio
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/datalake/minio/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

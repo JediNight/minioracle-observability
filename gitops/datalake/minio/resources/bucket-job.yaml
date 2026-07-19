@@ -1,0 +1,45 @@
+# One-shot bucket bootstrap. Waits for the MinIO S3 API to accept connections
+# (initContainer polls /minio/health/ready), then creates the iceberg-warehouse
+# bucket idempotently. `mc mb --ignore-existing` makes reruns safe, and
+# backoffLimit gives the Job room to retry if MinIO is still coming up.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-make-bucket
+  labels:
+    app: minio
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: minio
+        job: minio-make-bucket
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-minio
+          image: minio/mc:latest
+          command:
+            - sh
+            - -c
+            - |
+              until mc alias set local http://minio.datalake.svc:9000 minioadmin minioadmin; do
+                echo "waiting for minio..."; sleep 3;
+              done
+      containers:
+        - name: make-bucket
+          image: minio/mc:latest
+          command:
+            - sh
+            - -c
+            - |
+              mc alias set local http://minio.datalake.svc:9000 minioadmin minioadmin && \
+              mc mb --ignore-existing local/iceberg-warehouse && \
+              mc ls local/
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

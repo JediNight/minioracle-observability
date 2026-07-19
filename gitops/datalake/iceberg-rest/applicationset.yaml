@@ -1,0 +1,36 @@
+# Iceberg REST catalog — the metadata service for the MiniOracle data lake (M8.2).
+# Serves the Iceberg REST spec on :8181; stores table metadata + data in MinIO's
+# iceberg-warehouse bucket via S3FileIO. Backed by the fixture's default in-memory
+# JDBC catalog (no external DB) — sufficient for this demo.
+# Plain Kustomize, mirroring the webhook-receiver style. wave "0": storage tier.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: iceberg-rest
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: iceberg-rest
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/datalake/iceberg-rest/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

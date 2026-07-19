@@ -1,0 +1,18 @@
+# Stable in-cluster address. S3 API at http://minio.datalake.svc:9000, web
+# console at :9001. The Iceberg REST catalog targets the :9000 endpoint.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  labels:
+    app: minio
+spec:
+  selector:
+    app: minio
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: 9000
+    - name: console
+      port: 9001
+      targetPort: 9001

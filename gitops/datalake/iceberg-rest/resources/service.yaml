@@ -1,0 +1,15 @@
+# Stable in-cluster address for Iceberg clients (Spark, Flink, sinks):
+# http://iceberg-rest.datalake.svc:8181/
+apiVersion: v1
+kind: Service
+metadata:
+  name: iceberg-rest
+  labels:
+    app: iceberg-rest
+spec:
+  selector:
+    app: iceberg-rest
+  ports:
+    - name: rest
+      port: 8181
+      targetPort: 8181
