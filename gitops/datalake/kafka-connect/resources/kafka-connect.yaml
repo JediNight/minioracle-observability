@@ -1,8 +1,20 @@
 # KafkaConnect cluster `oracle-connect` — the Kafka Connect runtime the two
 # KafkaConnector CRs run on. use-connector-resources="true" tells the operator
 # to reconcile KafkaConnector CRs (instead of the REST API) into running tasks.
-# Image is pre-built (Debezium 2.5 + Iceberg 1.9.0 + S3FileIO + REST catalog +
-# postgres JDBC) — NO `build:` section, so the operator uses it as-is.
+# Image is pre-built (Debezium 2.5 + Iceberg 1.8.1 + REST catalog + postgres
+# JDBC) — NO Strimzi `build:` section, so the operator uses it as-is.
+#
+# NOTE: the upstream pinned digest
+# tfawibe/data-lake-connect@sha256:37de0c857ae791804e13853632bf7b088b8214afaae6aaf5bb24ef7eacbd5ef0
+# ships the iceberg-sink plugin WITHOUT the AWS FileIO jars, so the sink task
+# died with ClassNotFoundException: org.apache.iceberg.aws.s3.S3FileIO. The
+# image below is a thin local layer (built + `kind load`ed) that adds the two
+# matching 1.8.1 jars — iceberg-aws (S3FileIO) + iceberg-aws-bundle (shaded AWS
+# SDK) — into /opt/kafka/plugins/iceberg-sink/aws/. Build recipe:
+# ../Dockerfile (one dir up) — `docker build` it, then
+# `kind load docker-image data-lake-connect:m8.4-s3fileio --name minioracle`.
+# imagePullPolicy stays IfNotPresent (Strimzi default) so the kind-loaded image
+# is used without a registry.
 #
 # offset.flush.interval.ms=10000 is CRITICAL: the Iceberg sink's worker control
 # consumer polls during preCommit; the default 60s flush exceeds the 45s broker
@@ -23,7 +35,7 @@ spec:
   version: 3.8.0
   replicas: 1
   bootstrapServers: oracle-kafka-kafka-bootstrap.datalake.svc:9092
-  image: tfawibe/data-lake-connect@sha256:37de0c857ae791804e13853632bf7b088b8214afaae6aaf5bb24ef7eacbd5ef0
+  image: data-lake-connect:m8.4-s3fileio
   config:
     group.id: oracle-connect
     offset.storage.topic: connect-offsets
