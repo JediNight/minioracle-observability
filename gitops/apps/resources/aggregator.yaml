@@ -47,6 +47,8 @@ spec:
               value: "none"
             - name: OTEL_LOGS_EXPORTER
               value: "none"
+            - name: OTEL_PYTHON_EXCLUDED_URLS
+              value: "metrics,healthz,readyz"
           livenessProbe:
             httpGet:
               path: /healthz
