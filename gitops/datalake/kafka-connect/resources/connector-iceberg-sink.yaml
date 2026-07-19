@@ -32,7 +32,13 @@ spec:
     iceberg.tables.auto-create-enabled: "true"
     iceberg.tables.upsert-mode-enabled: "false"
     iceberg.control.topic: control-iceberg
-    iceberg.control.commit.interval-ms: "20000"
+    # 60s commits (fewer, larger) reduce coordinator churn on this loaded cluster;
+    # the override gives the coordinator's poll loop headroom so a slow MinIO
+    # commit doesn't blow past max.poll.interval.ms and evict it from the group.
+    iceberg.control.commit.interval-ms: "60000"
+    iceberg.control.commit.timeout-ms: "60000"
+    consumer.override.max.poll.interval.ms: "900000"
+    consumer.override.max.poll.records: "200"
     value.converter: org.apache.kafka.connect.json.JsonConverter
     value.converter.schemas.enable: "true"
     key.converter: org.apache.kafka.connect.json.JsonConverter
