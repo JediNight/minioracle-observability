@@ -1,0 +1,44 @@
+# KafkaConnect cluster `oracle-connect` — the Kafka Connect runtime the two
+# KafkaConnector CRs run on. use-connector-resources="true" tells the operator
+# to reconcile KafkaConnector CRs (instead of the REST API) into running tasks.
+# Image is pre-built (Debezium 2.5 + Iceberg 1.9.0 + S3FileIO + REST catalog +
+# postgres JDBC) — NO `build:` section, so the operator uses it as-is.
+#
+# offset.flush.interval.ms=10000 is CRITICAL: the Iceberg sink's worker control
+# consumer polls during preCommit; the default 60s flush exceeds the 45s broker
+# session timeout → UNKNOWN_MEMBER_ID rejoin loop → 0 tables committed. 10s keeps
+# the group session alive so commits land.
+#
+# key.converter schemas.enable=false but value.converter schemas.enable=true:
+# the source emits JSON-with-schema values (so the Iceberg sink can infer column
+# types for auto-create) while keys stay schemaless. All three internal storage
+# topics use replication.factor 1 (single-broker cluster).
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnect
+metadata:
+  name: oracle-connect
+  annotations:
+    strimzi.io/use-connector-resources: "true"
+spec:
+  version: 3.8.0
+  replicas: 1
+  bootstrapServers: oracle-kafka-kafka-bootstrap.datalake.svc:9092
+  image: tfawibe/data-lake-connect@sha256:37de0c857ae791804e13853632bf7b088b8214afaae6aaf5bb24ef7eacbd5ef0
+  config:
+    group.id: oracle-connect
+    offset.storage.topic: connect-offsets
+    config.storage.topic: connect-configs
+    status.storage.topic: connect-status
+    offset.storage.replication.factor: 1
+    config.storage.replication.factor: 1
+    status.storage.replication.factor: 1
+    key.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    key.converter.schemas.enable: false
+    value.converter.schemas.enable: true
+    offset.flush.interval.ms: 10000
+  resources:
+    requests:
+      memory: 512Mi
+    limits:
+      memory: 1Gi

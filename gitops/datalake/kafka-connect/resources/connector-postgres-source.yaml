@@ -1,0 +1,39 @@
+# Debezium PostgreSQL source — streams row-level changes off the Postgres WAL
+# (pgoutput logical decoding) into Kafka. Snapshots the existing rows first
+# (snapshot.mode=initial) then tails the replication slot `oracle_slot`.
+#
+# Topic shaping to land the final topic `cdc.oracle.oracle_answers`:
+#   - DefaultTopicNamingStrategy → {prefix}.{schema}.{table} = cdc.oracle.public.oracle_answers
+#   - RegexRouter (dropSchema) strips the `.public.` segment → cdc.oracle.oracle_answers
+#   - ExtractNewRecordState (unwrap) flattens the CDC envelope (before/after/op)
+#     down to the row itself, so the sink sees plain columns.
+# The worker's value.converter (schemas.enable=true) wraps values as
+# {schema,payload}; the Iceberg sink reads that schema to auto-create the table.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: oracle-postgres-source
+  labels:
+    strimzi.io/cluster: oracle-connect
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: postgres.datalake.svc
+    database.port: "5432"
+    database.user: postgres
+    database.password: postgres
+    database.dbname: oracle
+    plugin.name: pgoutput
+    slot.name: oracle_slot
+    publication.name: oracle_publication
+    publication.autocreate.mode: filtered
+    topic.prefix: cdc.oracle
+    table.include.list: public.oracle_answers
+    snapshot.mode: initial
+    topic.naming.strategy: io.debezium.schema.DefaultTopicNamingStrategy
+    transforms: unwrap,dropSchema
+    transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    transforms.dropSchema.type: org.apache.kafka.connect.transforms.RegexRouter
+    transforms.dropSchema.regex: "(.+)\\.public\\.(.*)"
+    transforms.dropSchema.replacement: "$1.$2"

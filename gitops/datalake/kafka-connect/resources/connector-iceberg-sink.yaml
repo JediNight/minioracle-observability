@@ -1,0 +1,39 @@
+# Iceberg sink — consumes cdc.oracle.oracle_answers and appends the rows into
+# the Iceberg table oracle.oracle_answers, using the REST catalog for metadata
+# and S3FileIO (MinIO, path-style) for data/metadata files under the
+# iceberg-warehouse bucket. Single target table → every record routes there, so
+# no route-field is needed. Table is auto-created from the value schema on first
+# commit (append mode, not upsert).
+#
+# value.converter.schemas.enable MUST match the source (true): the schema is how
+# the sink infers column types for auto-create. The control topic + a short 20s
+# commit interval make verification quick without piling up tiny files.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-sink
+  labels:
+    strimzi.io/cluster: oracle-connect
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  config:
+    topics: cdc.oracle.oracle_answers
+    iceberg.catalog.type: rest
+    iceberg.catalog.uri: http://iceberg-rest.datalake.svc:8181
+    iceberg.catalog.warehouse: s3://iceberg-warehouse/
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.s3.endpoint: http://minio.datalake.svc:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: minioadmin
+    iceberg.catalog.s3.secret-access-key: minioadmin
+    iceberg.catalog.client.region: us-east-1
+    iceberg.tables: oracle.oracle_answers
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.upsert-mode-enabled: "false"
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "20000"
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter.schemas.enable: "true"
+    key.converter: org.apache.kafka.connect.json.JsonConverter
+    key.converter.schemas.enable: "false"

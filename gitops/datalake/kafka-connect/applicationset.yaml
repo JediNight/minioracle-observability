@@ -1,0 +1,41 @@
+# Kafka Connect — the CDC pipeline engine for the MiniOracle data lake (M8.4).
+# Runs one KafkaConnect cluster (`oracle-connect`) plus two KafkaConnector CRs:
+#   - oracle-postgres-source: Debezium PostgreSQL → Kafka topic cdc.oracle.oracle_answers
+#   - iceberg-sink: that topic → Iceberg table oracle.oracle_answers on MinIO S3
+# The pre-built image bundles Debezium 2.5 + Iceberg 1.9.0 + S3FileIO + REST
+# catalog + postgres JDBC (no Strimzi `build:` section). use-connector-resources
+# is enabled so the KafkaConnector CRs are reconciled by the operator.
+# Plain Kustomize, mirroring the kafka app's single-source style.
+# wave "4": reconciles AFTER Kafka/Postgres/MinIO/catalog (wave "3") so the
+# bootstrap, source DB, object store and REST catalog are all up first.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: kafka-connect
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: kafka-connect
+      annotations:
+        argocd.argoproj.io/sync-wave: "4"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/datalake/kafka-connect/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
