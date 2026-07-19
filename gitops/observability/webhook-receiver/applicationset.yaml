@@ -1,0 +1,37 @@
+# Webhook receiver — the terminal sink of the M6 alerting chain.
+# Alertmanager POSTs notifications here; the mendhak/http-https-echo image logs
+# every request (incl. POST body) to stdout, so notifications become queryable
+# in VictoriaLogs via the existing log DaemonSet.
+# Plain Kustomize (no Helm), mirroring the gateway app's single-source style.
+# wave "1" so it reconciles early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: webhook-receiver
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: webhook-receiver
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/observability/webhook-receiver/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

@@ -1,0 +1,21 @@
+# Alertmanager values (prometheus-community/alertmanager 1.40.3).
+# Single route -> "webhook" receiver -> webhook-receiver Service.
+
+# Persist silence/notification state on local-path so it survives restarts.
+persistence:
+  enabled: true
+  storageClass: local-path
+  size: 1Gi
+
+# Alertmanager routing + receivers. The chart renders this into
+# /etc/alertmanager/alertmanager.yml.
+config:
+  enabled: true
+  route:
+    receiver: webhook
+    group_wait: 10s
+  receivers:
+    - name: webhook
+      webhook_configs:
+        - url: "http://webhook-receiver.observability.svc:5001/"
+          send_resolved: true

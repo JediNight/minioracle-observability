@@ -1,0 +1,43 @@
+# vmalert as a GitOps app — evaluates alerting rules against VictoriaMetrics,
+# fires to Alertmanager, and remote-writes ALERTS/ALERTS_FOR_STATE back to VM.
+# Multi-source: chart from victoriametrics.github.io, values from this repo via
+# the $values file:// ref (mirrors the otel-collector pattern).
+# wave "1" so it reconciles early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: vmalert
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: vmalert
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://victoriametrics.github.io/helm-charts
+          chart: victoria-metrics-alert
+          targetRevision: 0.44.0
+          helm:
+            valueFiles:
+              - $values/gitops/observability/vmalert/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

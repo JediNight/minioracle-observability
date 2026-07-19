@@ -1,0 +1,43 @@
+# Alertmanager as a GitOps app — routes alerts from vmalert to the webhook
+# receiver. Multi-source: chart from prometheus-community, values from this repo
+# via the $values file:// ref (mirrors the otel-collector pattern).
+# Release name "alertmanager" => Service "alertmanager" :9093.
+# wave "1" so it reconciles early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: alertmanager
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: alertmanager
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://prometheus-community.github.io/helm-charts
+          chart: alertmanager
+          targetRevision: 1.40.3
+          helm:
+            valueFiles:
+              - $values/gitops/observability/alertmanager/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

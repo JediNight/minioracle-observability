@@ -1,0 +1,53 @@
+# vmalert values (vm/victoria-metrics-alert 0.44.0).
+# Chain: read from VictoriaMetrics -> evaluate rules -> notify Alertmanager,
+# and remote-write the ALERTS/ALERTS_FOR_STATE series back into VM.
+server:
+  # Source of truth for rule evaluation (VictoriaMetrics single).
+  datasource:
+    url: http://victoria-metrics-victoria-metrics-single-server.observability.svc:8428
+
+  # Persist ALERTS / ALERTS_FOR_STATE series back to VM so alert state survives
+  # vmalert restarts and is queryable in Grafana.
+  remoteWrite:
+    url: http://victoria-metrics-victoria-metrics-single-server.observability.svc:8428
+
+  # Fire notifications to the Alertmanager app (Service "alertmanager":9093).
+  notifier:
+    url: http://alertmanager.observability.svc:9093
+
+  # Alerting rules. These reference oracle metrics that do not exist yet
+  # (MiniOracle apps arrive in a later milestone), so they load as
+  # inactive / no-data — expected and correct.
+  config:
+    alerts:
+      groups:
+        - name: minioracle
+          rules:
+            - alert: FeedStale
+              expr: max(oracle_feed_staleness_seconds) > 60
+              for: 30s
+              labels:
+                severity: critical
+              annotations:
+                summary: "Oracle feed stale > 60s"
+            - alert: TooFewNodes
+              expr: min(oracle_nodes_responded) < 2
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Fewer than 2 oracle nodes responded"
+            - alert: PriceDeviationSpike
+              expr: max(oracle_round_deviation_pct) > 5
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Oracle round price deviation > 5%"
+            - alert: AdapterErrorRateHigh
+              expr: sum(rate(adapter_fetch_errors_total[2m])) / sum(rate(adapter_fetch_latency_seconds_count[2m])) > 0.2
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Adapter fetch error rate > 20%"
