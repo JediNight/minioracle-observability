@@ -13,6 +13,14 @@ image:
 command:
   name: otelcol-contrib
 
+# Run on EVERY node, including the control-plane. A log shipper must cover all
+# nodes, so tolerate the default control-plane NoSchedule taint (otherwise the
+# DaemonSet skips that node and control-plane pod logs are never collected).
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
 # The logsCollection preset does all the heavy lifting: it adds the `filelog`
 # receiver over /var/log/pods/*/*/*.log with the container parser, the hostPath
 # volumes + mounts (varlogpods, varlibdockercontainers) and the RBAC/service
