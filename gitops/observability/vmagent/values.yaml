@@ -1,0 +1,72 @@
+# vmagent — Prometheus-compatible pull scraper for the MiniOracle platform.
+# It discovers targets via Kubernetes service discovery, scrapes their
+# /metrics endpoints, and remote-writes the samples to VictoriaMetrics.
+#
+# This complements the OTLP push path (otel-collector): apps that expose a
+# Prometheus /metrics endpoint get pulled here without any code change, just an
+# annotation.
+
+# Single scraper is plenty for a local dev cluster.
+replicaCount: 1
+mode: deployment
+
+# vmagent needs pod/endpoint/node discovery, so it needs a ClusterRole.
+# (chart default is already true; pinned here to be explicit.)
+rbac:
+  create: true
+
+serviceAccount:
+  create: true
+
+# Ship everything we scrape to VictoriaMetrics single-node (Prometheus
+# remote-write protocol). This is the only sink.
+remoteWrite:
+  - url: http://victoria-metrics-victoria-metrics-single-server.observability.svc:8428/api/v1/write
+
+# We rely on the chart's built-in scrape_configs (kubernetes-apiservers,
+# -nodes, -nodes-cadvisor, -service-endpoints, -pods, ...). In particular:
+#
+#   * job "kubernetes-pods"             -> discovers pods annotated
+#                                          prometheus.io/scrape: "true" and
+#                                          honours prometheus.io/path +
+#                                          prometheus.io/port. This is how
+#                                          future MiniOracle app pods get
+#                                          scraped with zero extra config.
+#   * job "kubernetes-service-endpoints" -> same annotation contract at the
+#                                          Service level (the Hubble metrics
+#                                          Service is already annotated, so it
+#                                          is picked up here too).
+#
+# Keep the chart defaults and only tighten the global scrape interval.
+config:
+  global:
+    scrape_interval: 30s
+
+# Extra jobs appended to the chart's scrape_configs. A dedicated, explicitly
+# labelled job for the Cilium/Hubble metrics endpoint so real infra network
+# metrics (hubble_flows_processed_total, hubble_drop_total, ...) flow into
+# VictoriaMetrics immediately. The hubble-metrics Service is headless and
+# fronts the Cilium agent pods on port 9965.
+extraScrapeConfigs:
+  - job_name: "hubble-cilium"
+    scrape_interval: 30s
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names:
+            - kube-system
+    relabel_configs:
+      # Keep only the hubble-metrics Service's named metrics port.
+      - source_labels:
+          [__meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+        action: keep
+        regex: hubble-metrics;hubble-metrics
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        action: replace
+        target_label: node
+      - target_label: job
+        replacement: hubble

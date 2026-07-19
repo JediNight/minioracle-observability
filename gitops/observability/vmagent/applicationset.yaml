@@ -1,0 +1,45 @@
+# vmagent (VictoriaMetrics' Prometheus-compatible scraper) as a GitOps app.
+# - Pull-scrapes Prometheus-style /metrics endpoints (Kubernetes SD) and
+#   remote-writes the samples to VictoriaMetrics.
+# - Multi-source: chart from victoriametrics.github.io, values from this repo
+#   via the $values file:// ref (mirrors the otel-collector / victoria-metrics
+#   pattern).
+# - wave "1" so vmagent is reconciled early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: vmagent
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: vmagent
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://victoriametrics.github.io/helm-charts
+          chart: victoria-metrics-agent
+          targetRevision: 0.43.0
+          helm:
+            valueFiles:
+              - $values/gitops/observability/vmagent/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
