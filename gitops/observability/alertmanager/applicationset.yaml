@@ -34,6 +34,16 @@ spec:
       destination:
         server: https://kubernetes.default.svc
         namespace: observability
+      # The chart's StatefulSet volumeClaimTemplates omit apiVersion/kind on the
+      # PVC list item, so under ServerSideApply the API-server-defaulted
+      # apiVersion/kind/volumeMode read as perpetual drift on an immutable field.
+      # volumeClaimTemplates can't change in place anyway, so ignore them.
+      ignoreDifferences:
+        - group: apps
+          kind: StatefulSet
+          name: alertmanager
+          jsonPointers:
+            - /spec/volumeClaimTemplates
       syncPolicy:
         automated:
           prune: true
