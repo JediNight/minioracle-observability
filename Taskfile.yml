@@ -59,7 +59,14 @@ tasks:
       - echo ""
 
   ui:
-    desc: Port-forward Hubble UI through the Cilium Gateway to localhost:8091
+    desc: Show UI endpoints (Grafana + ArgoCD are on host NodePorts)
     cmds:
-      - 'echo "ArgoCD: http://localhost:8090 | Hubble (via Cilium Gateway): http://localhost:8091"'
-      - kubectl --context kind-{{.CLUSTER_NAME}} -n kube-system port-forward svc/cilium-gateway-platform-gw 8091:80
+      - 'echo "Grafana: http://localhost:8091 (admin / minioracle-admin)"'
+      - 'echo "ArgoCD:  http://localhost:8090 (admin / run: task argocd-password)"'
+
+  dashboards:
+    desc: Apply Grafana dashboards-as-code (run AFTER task up + grafana app is Healthy)
+    dir: terraform/grafana
+    cmds:
+      - terraform init -upgrade
+      - terraform apply -auto-approve
