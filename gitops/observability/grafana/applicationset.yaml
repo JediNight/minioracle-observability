@@ -1,0 +1,44 @@
+# Grafana as a GitOps app — the single-pane-of-glass UI wired to all three
+# observability backends (VictoriaMetrics, VictoriaLogs, Tempo).
+# - Multi-source: chart from grafana.github.io, values from this repo via the
+#   $values file:// ref (mirrors the otel-collector / victoria-logs pattern).
+# - wave "1" so Grafana is reconciled alongside the other observability
+#   components (backends it references are provisioned via proxy datasources).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: grafana
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: grafana
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://grafana.github.io/helm-charts
+          chart: grafana
+          targetRevision: 10.5.15
+          helm:
+            valueFiles:
+              - $values/gitops/observability/grafana/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

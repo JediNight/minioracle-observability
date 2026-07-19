@@ -1,0 +1,47 @@
+# Grafana single instance, exposed to the host on NodePort 30081 (→ host 8091).
+# Fixed admin credentials (consumed by a later Terraform stage) and three
+# proxy datasources with fixed UIDs so dashboards/Terraform can reference them.
+
+# Fixed admin credentials.
+adminUser: admin
+adminPassword: minioracle-admin
+
+# Expose Grafana on a stable NodePort; the kind cluster maps host 8091 → 30081.
+service:
+  type: NodePort
+  nodePort: 30081
+
+# Persist Grafana state (SQLite DB, etc.) on the local-path StorageClass.
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 2Gi
+
+# VictoriaLogs datasource plugin — required for the VictoriaLogs datasource type.
+plugins:
+  - victoriametrics-logs-datasource
+
+# Provision the three backends as proxy datasources with fixed UIDs.
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: VictoriaMetrics
+        type: prometheus
+        uid: victoriametrics
+        access: proxy
+        url: http://victoria-metrics-victoria-metrics-single-server.observability.svc:8428
+        isDefault: true
+      - name: VictoriaLogs
+        type: victoriametrics-logs-datasource
+        uid: victorialogs
+        access: proxy
+        url: http://victoria-logs-victoria-logs-single-server.observability.svc:9428
+      - name: Tempo
+        type: tempo
+        uid: tempo
+        access: proxy
+        url: http://tempo.observability.svc:3200
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: victorialogs
