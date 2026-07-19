@@ -28,8 +28,15 @@ NODE_DNS_TEMPLATE = os.getenv(
     "NODE_DNS_TEMPLATE",
     "http://oracle-node-{i}.oracle-node.minioracle.svc:8000",
 )
-# DB write path is a LATER milestone (M8). Guarded off; not implemented here.
+# DB write path (M8): when enabled, each successful round INSERTs one row into
+# public.oracle_answers, which Debezium streams to Kafka -> Iceberg -> MinIO.
 DB_ENABLED = os.getenv("DB_ENABLED", "false").lower() == "true"
+PGHOST = os.getenv("PGHOST", "postgres.datalake.svc")
+PGPORT = int(os.getenv("PGPORT", "5432"))
+PGDATABASE = os.getenv("PGDATABASE", "oracle")
+PGUSER = os.getenv("PGUSER", "postgres")
+PGPASSWORD = os.getenv("PGPASSWORD", "postgres")
+SYMBOL = os.getenv("ORACLE_SYMBOL", "ETH/USD")
 
 tracer = trace.get_tracer(__name__)
 
@@ -55,6 +62,30 @@ FEED_STALENESS.set_function(lambda: time.time() - _last_success_ts)
 
 _client: httpx.AsyncClient | None = None
 _round_task: asyncio.Task | None = None
+_pool = None  # asyncpg.Pool | None — created at startup when DB_ENABLED
+
+
+async def _db_insert(result) -> None:
+    """Best-effort INSERT of one round into oracle_answers.
+
+    Never raises: a DB hiccup must not stall or crash the round loop. The write
+    is skipped when DB is disabled, the pool is absent, or quorum was not met.
+    """
+    if not DB_ENABLED or _pool is None or not result.quorum_met:
+        return
+    try:
+        async with _pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO oracle_answers "
+                "(symbol, price, deviation_pct, nodes_responded) "
+                "VALUES ($1, $2, $3, $4)",
+                SYMBOL,
+                result.price,
+                result.deviation_pct,
+                result.nodes_responded,
+            )
+    except Exception as exc:  # best-effort: log and move on
+        log_json(event="db_insert_error", error=str(exc))
 
 
 async def _observe_node(i: int) -> float | None:
@@ -91,6 +122,9 @@ async def run_round() -> None:
         if result.quorum_met:
             _last_success_ts = time.time()
 
+        # Persist the published answer (best-effort; never crashes the round).
+        await _db_insert(result)
+
         log_json(
             event="round",
             price=result.price,
@@ -112,11 +146,26 @@ async def _round_loop() -> None:
 
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _client, _round_task
+    global _client, _round_task, _pool
     _client = httpx.AsyncClient(timeout=httpx.Timeout(5.0))
     if DB_ENABLED:
-        # Intentionally not implemented in M7 — DB write path arrives in M8.
-        log_json(event="db_enabled_noop", note="DB write path not implemented yet")
+        # Best-effort pool creation — a DB outage must not block startup or rounds.
+        try:
+            import asyncpg
+
+            _pool = await asyncpg.create_pool(
+                host=PGHOST,
+                port=PGPORT,
+                database=PGDATABASE,
+                user=PGUSER,
+                password=PGPASSWORD,
+                min_size=1,
+                max_size=4,
+            )
+            log_json(event="db_pool_ready", host=PGHOST, database=PGDATABASE)
+        except Exception as exc:
+            _pool = None
+            log_json(event="db_pool_error", error=str(exc))
     _round_task = asyncio.create_task(_round_loop())
     log_json(event="startup", node_count=NODE_COUNT, round_interval=ROUND_INTERVAL)
     yield
@@ -124,6 +173,8 @@ async def lifespan(_app: FastAPI):
     with contextlib.suppress(asyncio.CancelledError):
         await _round_task
     await _client.aclose()
+    if _pool is not None:
+        await _pool.close()
 
 
 app = FastAPI(title="aggregator", lifespan=lifespan)

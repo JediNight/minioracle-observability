@@ -2,7 +2,8 @@
 # to the 3 oracle-nodes by ordinal DNS, computes the median, and exposes the
 # oracle_* SLIs. Opens the root "oracle_round" span so Tempo shows the full
 # aggregator -> oracle-node -> data-feed-adapter distributed trace.
-# Deployment + ClusterIP. DB write path is a later milestone (DB_ENABLED=false).
+# Deployment + ClusterIP. DB write path enabled (M8): each round INSERTs into
+# public.oracle_answers (Postgres, ns datalake) -> Debezium -> Kafka -> Iceberg.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -36,7 +37,17 @@ spec:
             - name: ROUND_INTERVAL
               value: "10"
             - name: DB_ENABLED
-              value: "false"
+              value: "true"
+            - name: PGHOST
+              value: "postgres.datalake.svc"
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "oracle"
+            - name: PGUSER
+              value: "postgres"
+            - name: PGPASSWORD
+              value: "postgres"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
             - name: OTEL_SERVICE_NAME

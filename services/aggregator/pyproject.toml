@@ -12,6 +12,7 @@ dependencies = [
     "opentelemetry-exporter-otlp>=1.26",
     "opentelemetry-instrumentation-fastapi>=0.47b0",
     "opentelemetry-instrumentation-httpx>=0.47b0",
+    "asyncpg>=0.29",
 ]
 
 [dependency-groups]
