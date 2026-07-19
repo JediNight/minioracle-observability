@@ -1,0 +1,95 @@
+# OpenTelemetry Collector (gateway) — the single OTLP front door for the
+# platform. Runs as a Deployment and fans telemetry out to the three backends:
+#   metrics -> VictoriaMetrics (Prometheus remote-write)
+#   logs    -> VictoriaLogs (OTLP HTTP)
+#   traces  -> Tempo (OTLP gRPC)
+#
+# Uses the contrib distro so prometheusremotewrite exporter + resourcedetection
+# processor are present (neither ships in the core image). command.name must
+# match the contrib binary.
+mode: deployment
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+command:
+  name: otelcol-contrib
+
+# We want ONLY the gateway OTLP pipeline — no chart preset collectors.
+presets:
+  logsCollection:
+    enabled: false
+  hostMetrics:
+    enabled: false
+  kubernetesAttributes:
+    enabled: false
+  kubeletMetrics:
+    enabled: false
+  kubernetesEvents:
+    enabled: false
+  kubernetesObjects:
+    enabled: false
+  annotationDiscovery:
+    logs:
+      enabled: false
+    metrics:
+      enabled: false
+  profiling:
+    enabled: false
+  clusterMetrics:
+    enabled: false
+  resourceDetection:
+    enabled: false
+
+# Collector config. This MERGES with the chart's default config, so chart
+# defaults we don't want (jaeger/zipkin/prometheus receivers, the debug
+# exporter, the memory_limiter processor) are nulled out, and
+# service.pipelines is replaced wholesale to leave exactly three pipelines.
+config:
+  receivers:
+    # Drop the chart's default trace/scrape receivers — gateway is OTLP-only.
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+  processors:
+    # Remove the chart's default memory_limiter; keep batch, add resourcedetection.
+    memory_limiter: null
+    batch: {}
+    resourcedetection:
+      detectors: [env, system]
+  exporters:
+    # Remove the chart's default debug exporter; wire the three backends.
+    debug: null
+    prometheusremotewrite:
+      endpoint: http://victoria-metrics-victoria-metrics-single-server.observability.svc:8428/api/v1/write
+    otlphttp/logs:
+      logs_endpoint: http://victoria-logs-victoria-logs-single-server.observability.svc:9428/insert/opentelemetry/v1/logs
+    otlp/tempo:
+      endpoint: tempo.observability.svc:4317
+      tls:
+        insecure: true
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+  service:
+    extensions:
+      - health_check
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [resourcedetection, batch]
+        exporters: [prometheusremotewrite]
+      logs:
+        receivers: [otlp]
+        processors: [resourcedetection, batch]
+        exporters: [otlphttp/logs]
+      traces:
+        receivers: [otlp]
+        processors: [resourcedetection, batch]
+        exporters: [otlp/tempo]

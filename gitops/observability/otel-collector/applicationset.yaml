@@ -1,0 +1,43 @@
+# OpenTelemetry Collector (gateway) as a GitOps app — the single OTLP front
+# door for metrics, logs, and traces.
+# - Multi-source: chart from open-telemetry.github.io, values from this repo
+#   via the $values file:// ref (mirrors the victoria-logs pattern).
+# - wave "1" so the collector is reconciled early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: otel-collector
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: otel-collector
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+          chart: opentelemetry-collector
+          targetRevision: 0.165.0
+          helm:
+            valueFiles:
+              - $values/gitops/observability/otel-collector/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
