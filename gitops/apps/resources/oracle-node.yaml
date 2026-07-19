@@ -1,0 +1,73 @@
+# oracle-node: independent observers. StatefulSet (3 replicas) + a HEADLESS
+# Service (clusterIP: None) so each pod is individually addressable at
+# oracle-node-{0,1,2}.oracle-node.minioracle.svc:8000. A normal ClusterIP would
+# load-balance to one pod and collapse the 3 independent observations the
+# aggregator relies on for quorum/deviation — so headless is REQUIRED here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: oracle-node
+  labels:
+    app: oracle-node
+spec:
+  clusterIP: None
+  selector:
+    app: oracle-node
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: oracle-node
+  labels:
+    app: oracle-node
+spec:
+  serviceName: oracle-node
+  replicas: 3
+  selector:
+    matchLabels:
+      app: oracle-node
+  template:
+    metadata:
+      labels:
+        app: oracle-node
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: oracle-node
+          image: oracle-node:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ADAPTER_URL
+              value: "http://data-feed-adapter.minioracle.svc:8000"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "oracle-node"
+            - name: OTEL_TRACES_EXPORTER
+              value: "otlp"
+            - name: OTEL_METRICS_EXPORTER
+              value: "none"
+            - name: OTEL_LOGS_EXPORTER
+              value: "none"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10

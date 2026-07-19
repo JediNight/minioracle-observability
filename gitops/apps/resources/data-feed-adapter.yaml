@@ -1,0 +1,68 @@
+# data-feed-adapter: simulated external price API. Deployment + ClusterIP.
+# Traces pushed to the otel-collector over OTLP/gRPC; metrics scraped by vmagent
+# via the prometheus.io pod annotations; logs go to stdout (shipped by the log
+# DaemonSet). OTEL metrics/logs exporters are OFF on purpose (see env below).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-feed-adapter
+  labels:
+    app: data-feed-adapter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: data-feed-adapter
+  template:
+    metadata:
+      labels:
+        app: data-feed-adapter
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: data-feed-adapter
+          image: data-feed-adapter:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "data-feed-adapter"
+            - name: OTEL_TRACES_EXPORTER
+              value: "otlp"
+            - name: OTEL_METRICS_EXPORTER
+              value: "none"
+            - name: OTEL_LOGS_EXPORTER
+              value: "none"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-feed-adapter
+  labels:
+    app: data-feed-adapter
+spec:
+  selector:
+    app: data-feed-adapter
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

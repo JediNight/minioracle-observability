@@ -1,0 +1,75 @@
+# aggregator: the OCR leader. Runs rounds every ROUND_INTERVAL seconds, fans out
+# to the 3 oracle-nodes by ordinal DNS, computes the median, and exposes the
+# oracle_* SLIs. Opens the root "oracle_round" span so Tempo shows the full
+# aggregator -> oracle-node -> data-feed-adapter distributed trace.
+# Deployment + ClusterIP. DB write path is a later milestone (DB_ENABLED=false).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aggregator
+  labels:
+    app: aggregator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aggregator
+  template:
+    metadata:
+      labels:
+        app: aggregator
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: aggregator
+          image: aggregator:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: NODE_COUNT
+              value: "3"
+            - name: ROUND_INTERVAL
+              value: "10"
+            - name: DB_ENABLED
+              value: "false"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "aggregator"
+            - name: OTEL_TRACES_EXPORTER
+              value: "otlp"
+            - name: OTEL_METRICS_EXPORTER
+              value: "none"
+            - name: OTEL_LOGS_EXPORTER
+              value: "none"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aggregator
+  labels:
+    app: aggregator
+spec:
+  selector:
+    app: aggregator
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

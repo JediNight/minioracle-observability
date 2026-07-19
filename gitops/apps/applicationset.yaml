@@ -1,0 +1,36 @@
+# MiniOracle application services (M7) — the workloads the whole observability
+# stack watches: data-feed-adapter, oracle-node (StatefulSet), aggregator.
+# Plain Kustomize (no Helm), mirroring the webhook-receiver single-source style.
+# sync-wave "4" so it reconciles AFTER the observability stack (otel-collector,
+# VictoriaMetrics, Tempo, vmagent, vmalert) is up to receive traces/metrics.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: minioracle
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: minioracle
+      annotations:
+        argocd.argoproj.io/sync-wave: "4"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/apps/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: minioracle
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

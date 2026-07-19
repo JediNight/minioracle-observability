@@ -23,11 +23,22 @@ tasks:
         if [ "$missing" -eq 0 ]; then echo "all tools present"; else exit 1; fi
       - 'docker info >/dev/null 2>&1 && echo "docker running" || { echo "docker NOT running"; exit 1; }'
 
+  build-images:
+    desc: Build the three MiniOracle service images and load them into kind
+    cmds:
+      - |
+        for svc in data-feed-adapter oracle-node aggregator; do
+          echo "==> building ${svc}:local"
+          docker build -t "${svc}:local" "services/${svc}"
+        done
+      - kind load docker-image data-feed-adapter:local oracle-node:local aggregator:local --name {{.CLUSTER_NAME}}
+
   up:
     desc: Zero-to-running local platform (bootstrap + GitOps handoff)
     deps: [check]
     cmds:
       - kind create cluster --config kind-config.yaml
+      - task: build-images
       - cd terraform && terraform init -upgrade && terraform apply -auto-approve
       - cilium status --wait
       - task: status
