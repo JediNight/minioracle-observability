@@ -37,6 +37,11 @@ spec:
     # commit doesn't blow past max.poll.interval.ms and evict it from the group.
     iceberg.control.commit.interval-ms: "60000"
     iceberg.control.commit.timeout-ms: "60000"
+    # The sink's COORDINATOR uses its own internal Kafka consumer, configured via
+    # the iceberg.kafka.* prefix (NOT consumer.override.*, which only reaches the
+    # task consumer). This is the knob that actually gives the coordinator's poll
+    # loop headroom so a slow MinIO commit doesn't evict it.
+    iceberg.kafka.max.poll.interval.ms: "900000"
     consumer.override.max.poll.interval.ms: "900000"
     consumer.override.max.poll.records: "200"
     value.converter: org.apache.kafka.connect.json.JsonConverter
