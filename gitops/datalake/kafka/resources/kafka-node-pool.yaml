@@ -1,0 +1,26 @@
+# KafkaNodePool — Strimzi 0.45 models broker/controller topology as node pools
+# (required alongside the `strimzi.io/node-pools: enabled` annotation on the
+# Kafka CR). This single pool `dual` runs one node acting as BOTH controller
+# and broker (KRaft combined mode) — the minimal viable single-node cluster.
+# Ephemeral storage: fine for the local-dev demo, data is not retained across
+# pod restarts. The `strimzi.io/cluster` label binds the pool to the
+# `oracle-kafka` Kafka CR.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual
+  labels:
+    strimzi.io/cluster: oracle-kafka
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: ephemeral
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

@@ -1,0 +1,22 @@
+# Schema bootstrap. Mounted read-only at /docker-entrypoint-initdb.d/init.sql;
+# the postgres image runs every *.sql there on FIRST init (empty PGDATA) only.
+# `oracle_answers` holds one row per completed oracle round. REPLICA IDENTITY
+# FULL makes the WAL carry the complete pre-image on UPDATE/DELETE, which
+# Debezium needs to emit meaningful `before` state for CDC consumers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  labels:
+    app: postgres
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS oracle_answers (
+      id BIGSERIAL PRIMARY KEY,
+      symbol TEXT NOT NULL,
+      price DOUBLE PRECISION NOT NULL,
+      deviation_pct DOUBLE PRECISION,
+      nodes_responded INT,
+      round_ts TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE oracle_answers REPLICA IDENTITY FULL;

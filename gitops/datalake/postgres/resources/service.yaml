@@ -1,0 +1,15 @@
+# Stable in-cluster address for the CDC source: postgres.datalake.svc:5432.
+# The Debezium connector's `database.hostname` targets this Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

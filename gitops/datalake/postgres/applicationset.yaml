@@ -1,0 +1,37 @@
+# Postgres source DB — the CDC origin for the MiniOracle data pipeline (M8.3).
+# Configured for LOGICAL replication (wal_level=logical + replication slots/
+# senders) so Debezium can stream row-level changes off the WAL. Seeds the
+# `oracle_answers` table (REPLICA IDENTITY FULL, so UPDATE/DELETE events carry
+# the full old row). Plain Kustomize, mirroring the webhook-receiver style.
+# wave "3": application/source tier, alongside the Kafka cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: postgres
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: postgres
+      annotations:
+        argocd.argoproj.io/sync-wave: "3"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/datalake/postgres/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

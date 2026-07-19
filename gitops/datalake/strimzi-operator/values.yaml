@@ -1,0 +1,14 @@
+# Strimzi cluster operator values. The operator Deployment lands in `datalake`
+# (the app's destination namespace) and is scoped to watch ONLY `datalake`, so
+# the Kafka / KafkaNodePool CRs in that namespace (M8.3) are the only ones it
+# reconciles. Modest resources for the single-node local-dev cluster.
+watchNamespaces:
+  - datalake
+
+# ServerSideApply is used by the ArgoCD app so the large CRDs apply cleanly.
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

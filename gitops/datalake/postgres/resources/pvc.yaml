@@ -1,0 +1,17 @@
+# Persistent data volume for Postgres, backed by the default local-path
+# StorageClass. 1Gi is ample for the demo CDC source. PGDATA points at a
+# `pgdata/` subdirectory of this mount (see deployment) so initdb does not trip
+# over the lost+found entry some volumes place at the mount root.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  labels:
+    app: postgres
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

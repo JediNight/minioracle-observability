@@ -1,0 +1,46 @@
+# Strimzi Kafka operator — the messaging control plane for the MiniOracle CDC
+# pipeline (M8.3). Installs the Kafka* CRDs (Kafka, KafkaNodePool, KafkaTopic,
+# KafkaUser, KafkaConnect, ...) and the cluster operator that reconciles them.
+# The operator runs in `datalake` and watches `datalake` (watchNamespaces).
+# - Multi-source: chart from strimzi.io/charts, values from this repo via the
+#   $values file:// ref (mirrors the otel-collector pattern).
+# - wave "1" so the operator + CRDs are reconciled BEFORE the Kafka CR (wave "3")
+#   so the CRDs exist and the operator is up to act on the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: strimzi-operator
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: strimzi-operator
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://strimzi.io/charts/
+          chart: strimzi-kafka-operator
+          targetRevision: 0.45.2
+          helm:
+            valueFiles:
+              - $values/gitops/datalake/strimzi-operator/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

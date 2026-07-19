@@ -1,0 +1,38 @@
+# Kafka cluster — the messaging backbone for the MiniOracle CDC pipeline (M8.3).
+# A single-node KRaft Kafka (Strimzi 0.45 uses KafkaNodePools + KRaft, no
+# ZooKeeper) that Debezium (source) and the Iceberg sink connectors publish to /
+# consume from. Bootstrap: oracle-kafka-kafka-bootstrap.datalake.svc:9092.
+# Plain Kustomize (KafkaNodePool + Kafka CRs), mirroring the webhook-receiver
+# single-source style. wave "3": reconciles AFTER the strimzi-operator app
+# (wave "1") so the Kafka* CRDs exist and the operator is up to act on the CRs.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: kafka
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: kafka
+      annotations:
+        argocd.argoproj.io/sync-wave: "3"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/datalake/kafka/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: datalake
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

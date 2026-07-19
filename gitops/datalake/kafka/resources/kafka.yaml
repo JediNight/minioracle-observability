@@ -1,0 +1,39 @@
+# Kafka CR — the single-node KRaft cluster the operator reconciles from the
+# `dual` KafkaNodePool. Annotations opt into the node-pool + KRaft (ZooKeeper-
+# less) model that Strimzi 0.45 uses. Every replication factor is pinned to 1
+# because there is only one broker (any higher factor would leave internal
+# topics under-replicated and the cluster stuck NotReady). One plain internal
+# listener on :9092 (no TLS/auth — in-cluster local-dev only). The entity
+# operator adds the Topic + User operators so KafkaTopic / KafkaUser CRs work.
+# Bootstrap service: oracle-kafka-kafka-bootstrap.datalake.svc:9092.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: oracle-kafka
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: 3.8.0
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      auto.create.topics.enable: true
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
