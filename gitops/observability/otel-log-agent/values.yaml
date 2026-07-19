@@ -1,0 +1,85 @@
+# OpenTelemetry Collector log agent — a slim DaemonSet that tails every pod's
+# stdout logs off each node and ships them, via OTLP, to the gateway
+# (otel-collector) which already routes logs on to VictoriaLogs. This is a LOG
+# SHIPPER only: no metrics, no traces.
+#
+# Uses the contrib distro (command.name must match the contrib binary) so the
+# filelog receiver wired up by the logsCollection preset is available.
+mode: daemonset
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+command:
+  name: otelcol-contrib
+
+# The logsCollection preset does all the heavy lifting: it adds the `filelog`
+# receiver over /var/log/pods/*/*/*.log with the container parser, the hostPath
+# volumes + mounts (varlogpods, varlibdockercontainers) and the RBAC/service
+# account needed to read node logs. Every OTHER preset is off — we only ship logs.
+presets:
+  logsCollection:
+    enabled: true
+    includeCollectorLogs: false
+    storeCheckpoints: false
+  hostMetrics:
+    enabled: false
+  kubernetesAttributes:
+    enabled: false
+  kubeletMetrics:
+    enabled: false
+  kubernetesEvents:
+    enabled: false
+  kubernetesObjects:
+    enabled: false
+  annotationDiscovery:
+    logs:
+      enabled: false
+    metrics:
+      enabled: false
+  profiling:
+    enabled: false
+  clusterMetrics:
+    enabled: false
+  resourceDetection:
+    enabled: false
+
+# Collector config. This MERGES with the chart's default config, so chart
+# defaults we don't want (otlp/jaeger/zipkin/prometheus receivers, the debug
+# exporter, the memory_limiter processor) are nulled out, and service.pipelines
+# is replaced wholesale to leave exactly ONE pipeline: filelog -> otlp(gateway).
+# The `filelog` receiver itself is injected by the logsCollection preset.
+config:
+  receivers:
+    # Gateway is the only OTLP endpoint; the agent does not receive OTLP itself.
+    otlp: null
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  processors:
+    # Drop the chart's default memory_limiter; keep only batch.
+    memory_limiter: null
+    batch: {}
+  exporters:
+    # Remove the chart's default debug exporter; forward to the OTel gateway
+    # over OTLP gRPC (plaintext inside the cluster).
+    debug: null
+    otlp:
+      endpoint: otel-collector-opentelemetry-collector.observability.svc:4317
+      tls:
+        insecure: true
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+  service:
+    extensions:
+      - health_check
+    pipelines:
+      # ONLY a logs pipeline. filelog (from the logsCollection preset) -> gateway.
+      logs:
+        receivers: [filelog]
+        processors: [batch]
+        exporters: [otlp]
+      # Null out the chart's default metrics/traces pipelines — log shipper only.
+      metrics: null
+      traces: null

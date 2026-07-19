@@ -1,0 +1,44 @@
+# OpenTelemetry Collector log agent as a GitOps app — a per-node DaemonSet that
+# tails pod stdout logs and forwards them (OTLP) to the otel-collector gateway,
+# which in turn routes logs to VictoriaLogs.
+# - Multi-source: chart from open-telemetry.github.io, values from this repo
+#   via the $values file:// ref (mirrors the otel-collector gateway pattern).
+# - wave "1" so the log agent is reconciled early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: otel-log-agent
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: otel-log-agent
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      sources:
+        - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+          chart: opentelemetry-collector
+          targetRevision: 0.165.0
+          helm:
+            valueFiles:
+              - $values/gitops/observability/otel-log-agent/values.yaml
+        - repoURL: file:///mnt/minioracle-observability
+          targetRevision: HEAD
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
