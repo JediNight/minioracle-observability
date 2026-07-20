@@ -21,6 +21,17 @@ server:
   config:
     alerts:
       groups:
+        # Always-firing heartbeat. Its PRESENCE means the vmalert -> Alertmanager
+        # pipeline is alive; its ABSENCE is what the heartbeat-monitor
+        # dead-man's-switch detects. Routed to the "deadmanswitch" receiver.
+        - name: meta
+          rules:
+            - alert: Watchdog
+              expr: vector(1)
+              labels:
+                severity: none
+              annotations:
+                summary: "Observability pipeline heartbeat — always firing; its ABSENCE means the alerting pipeline is down"
         - name: minioracle
           rules:
             - alert: FeedStale

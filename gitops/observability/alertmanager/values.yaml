@@ -1,5 +1,9 @@
 # Alertmanager values (prometheus-community/alertmanager 1.40.3).
-# Single route -> "webhook" receiver -> webhook-receiver Service.
+# Two paths out of Alertmanager:
+#   * real alerts  -> "notifications" receiver -> webhook-receiver + email (Mailpit)
+#   * the always-firing Watchdog -> "deadmanswitch" receiver -> heartbeat-monitor
+#     (the independent dead-man's-switch). The Watchdog child route pings the
+#     monitor every ~30s and does NOT email — its heartbeat is the liveness proof.
 
 # Persist silence/notification state on local-path so it survives restarts.
 persistence:
@@ -11,11 +15,35 @@ persistence:
 # /etc/alertmanager/alertmanager.yml.
 config:
   enabled: true
+  # SMTP smarthost is the local Mailpit catcher (no TLS, no auth) so alert
+  # notifications land as browsable email in the Mailpit UI.
+  global:
+    smtp_smarthost: "mailpit.observability.svc:1025"
+    smtp_from: "alertmanager@minioracle.local"
+    smtp_require_tls: false
   route:
-    receiver: webhook
+    receiver: notifications
     group_wait: 10s
+    routes:
+      # The Watchdog heartbeat: ping the dead-man's-switch monitor frequently and
+      # keep it OUT of the email/webhook path (continue:false, no email_configs).
+      - matchers: ['alertname="Watchdog"']
+        receiver: deadmanswitch
+        group_wait: 0s
+        group_interval: 30s
+        repeat_interval: 30s
+        continue: false
   receivers:
-    - name: webhook
+    # Real alerts fan out to the webhook sink AND land as email in Mailpit.
+    - name: notifications
       webhook_configs:
         - url: "http://webhook-receiver.observability.svc:5001/"
           send_resolved: true
+      email_configs:
+        - to: "oncall@minioracle.local"
+          send_resolved: true
+    # The Watchdog's dedicated sink: the heartbeat-monitor's /heartbeat endpoint.
+    - name: deadmanswitch
+      webhook_configs:
+        - url: "http://heartbeat-monitor.observability.svc:9099/heartbeat"
+          send_resolved: false

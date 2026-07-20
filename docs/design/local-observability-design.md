@@ -140,6 +140,38 @@ restart.
 | `PriceDeviationSpike` | `max(oracle_round_deviation_pct) > 5` | warning |
 | `AdapterErrorRateHigh` | adapter fetch error ratio `> 0.2` over 2m | warning |
 
+**Email notifications (Mailpit).** Alertmanager's `global.smtp_smarthost` points at
+**Mailpit** (`axllent/mailpit`, ns `observability`), a local SMTP catcher + web UI
+(SMTP `:1025`, UI `:8025`, host `mailpit.mo.test`). The default `notifications`
+receiver fans real alerts out to BOTH the webhook-receiver AND an
+`email_configs` target (`oncall@minioracle.local`, `send_resolved: true`), so
+every firing/resolved alert lands as a browsable message in Mailpit — a realistic,
+inspectable notification path with no external mail provider.
+
+**Dead-man's-switch.** The classic failure mode of an alerting stack is that it
+goes silent — *nothing* fires precisely because the pipeline that would fire is
+itself down. We guard against it with an always-firing `Watchdog` rule
+(`expr: vector(1)`, group `meta`) that Alertmanager routes — via a dedicated child
+route (`group_wait: 0s`, `repeat_interval: 30s`, `continue: false`, no email) — to
+the **`deadmanswitch`** receiver, whose webhook target is the **heartbeat-monitor**
+service. heartbeat-monitor is a small FastAPI app in **its own pod** (ns
+`observability`, `:9099`), deliberately **independent of vmalert and Alertmanager**:
+it records `last_seen` on every `POST /heartbeat` and a background loop trips when
+`now - last_seen > DEAD_THRESHOLD` (default **90s**). Because the heartbeat only
+flows while the *whole* chain (vmalert → Alertmanager → routing) is healthy, the
+absence of heartbeats — not the presence of an alert — is the signal. On trip it
+emits a loud structured `DEAD_MANS_SWITCH_TRIPPED` log line, sends a **distinct**
+email to Mailpit (`deadmanswitch@minioracle.local` → `oncall@minioracle.local`,
+subject "🚨 DEAD MAN'S SWITCH — observability alerting pipeline is DOWN"), and sets
+the gauge `deadmanswitch_tripped=1` (alongside `deadmanswitch_seconds_since_heartbeat`),
+both scraped into VictoriaMetrics so the switch is visible in Grafana too.
+
+*Demo:* `kubectl delete pod -n observability -l app.kubernetes.io/name=alertmanager`
+stops the Watchdog webhooks; after ~90s heartbeat-monitor logs
+`DEAD_MANS_SWITCH_TRIPPED`, a distinct email appears in Mailpit, and
+`deadmanswitch_tripped` flips to 1. When ArgoCD/kubelet restores Alertmanager the
+heartbeats resume, the monitor logs recovery, and the gauge flips back to 0.
+
 **Dashboards** (provisioned as code):
 1. **Platform & Network Health** — Hubble flows/drops, scrape targets up, pod memory.
 2. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.

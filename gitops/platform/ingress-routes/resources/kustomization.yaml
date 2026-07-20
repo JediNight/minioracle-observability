@@ -5,3 +5,4 @@ resources:
   - victoria-metrics.yaml
   - victoria-logs.yaml
   - hubble-ui.yaml
+  - mailpit.yaml

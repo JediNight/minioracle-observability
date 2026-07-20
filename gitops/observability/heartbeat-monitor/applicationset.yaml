@@ -1,0 +1,38 @@
+# heartbeat-monitor — the independent dead-man's-switch. Alertmanager routes the
+# always-firing Watchdog alert to its /heartbeat webhook; if the heartbeats stop
+# (vmalert or Alertmanager down), it trips: loud log + a distinct Mailpit email +
+# deadmanswitch_tripped=1 (scraped into VM). Its own pod, so it survives the death
+# of the very components it watches.
+# Plain Kustomize (no Helm), mirroring the webhook-receiver app's single-source style.
+# wave "1" so it reconciles early among observability components.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: heartbeat-monitor
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: heartbeat-monitor
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/observability/heartbeat-monitor/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: observability
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

@@ -1,0 +1,61 @@
+# heartbeat-monitor: receives Alertmanager's Watchdog webhook on /heartbeat and
+# trips if it stops. Metrics scraped by vmagent via the prometheus.io pod
+# annotations (port 9099). Image is built locally + kind-loaded (task build-images).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heartbeat-monitor
+  labels:
+    app: heartbeat-monitor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: heartbeat-monitor
+  template:
+    metadata:
+      labels:
+        app: heartbeat-monitor
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9099"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: heartbeat-monitor
+          image: heartbeat-monitor:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9099
+          env:
+            - name: DEAD_THRESHOLD
+              value: "90"
+            - name: MAILPIT_SMTP
+              value: "mailpit.observability.svc:1025"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9099
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 9099
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heartbeat-monitor
+  labels:
+    app: heartbeat-monitor
+spec:
+  selector:
+    app: heartbeat-monitor
+  ports:
+    - name: http
+      port: 9099
+      targetPort: 9099
