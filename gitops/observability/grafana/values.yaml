@@ -23,7 +23,8 @@ persistence:
 plugins:
   - victoriametrics-logs-datasource
 
-# Provision the three backends as proxy datasources with fixed UIDs.
+# Provision the backends as proxy datasources with fixed UIDs
+# (VictoriaMetrics, VictoriaLogs, Tempo, Alertmanager).
 datasources:
   datasources.yaml:
     apiVersion: 1
@@ -47,3 +48,14 @@ datasources:
         jsonData:
           tracesToLogsV2:
             datasourceUid: victorialogs
+      # External Alertmanager (fed by vmalert). Lets Grafana's Alerting UI
+      # (Alerting -> Alertmanager) list/silence alerts. Grafana does NOT manage
+      # these alerts (handleGrafanaManagedAlerts: false) — vmalert owns rules.
+      - name: Alertmanager
+        type: alertmanager
+        uid: alertmanager
+        access: proxy
+        url: http://alertmanager.observability.svc:9093
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
