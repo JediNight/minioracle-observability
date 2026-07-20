@@ -36,6 +36,11 @@ resource "grafana_dashboard" "postgres_cdc" {
   config_json = file("${path.module}/dashboards/postgres-cdc.json")
 }
 
+resource "grafana_dashboard" "gateway_ingress" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/gateway-ingress.json")
+}
+
 output "dashboard_url" {
   # provider's .url already includes the Grafana host
   value = grafana_dashboard.platform_network_health.url
