@@ -21,6 +21,12 @@ spec:
     metadata:
       labels:
         app: postgres
+      # Scrape annotations so vmagent's built-in kubernetes-pods job pulls the
+      # postgres-exporter sidecar (port 9187) with zero extra config.
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9187"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
         - name: postgres
@@ -77,6 +83,24 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+        # postgres-exporter sidecar — connects to the local Postgres over
+        # localhost and exposes Prometheus metrics on :9187. Surfaces pg_up,
+        # pg_stat_database_* and pg_replication_slots (the Debezium slot lag,
+        # the key CDC blind-spot metric). Scraped via the pod annotations above.
+        - name: postgres-exporter
+          image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
+          env:
+            - name: DATA_SOURCE_NAME
+              value: "postgresql://postgres:postgres@localhost:5432/oracle?sslmode=disable"
+          ports:
+            - name: metrics
+              containerPort: 9187
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
       volumes:
         - name: data
           persistentVolumeClaim:

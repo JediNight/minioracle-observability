@@ -16,6 +16,15 @@ metadata:
 spec:
   kafka:
     version: 3.8.0
+    # Enable JMX Prometheus Exporter: Strimzi injects the exporter javaagent and
+    # exposes broker metrics on port 9404 (named `tcp-prometheus`). Rules live in
+    # the `kafka-metrics` ConfigMap (kafka-metrics-configmap.yaml).
+    metricsConfig:
+      type: jmxPrometheusExporter
+      valueFrom:
+        configMapKeyRef:
+          name: kafka-metrics
+          key: kafka-metrics-config.yml
     listeners:
       - name: plain
         port: 9092

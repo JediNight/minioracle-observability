@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - kafka-node-pool.yaml
   - kafka.yaml
+  - kafka-metrics-configmap.yaml

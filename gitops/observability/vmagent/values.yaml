@@ -70,3 +70,56 @@ extraScrapeConfigs:
         target_label: node
       - target_label: job
         replacement: hubble
+
+  # Strimzi Kafka broker pods. Strimzi does NOT add prometheus.io annotations, so
+  # the annotation-based kubernetes-pods job never sees these. Discover pods in ns
+  # `datalake` directly and keep only the container port named `tcp-prometheus`
+  # (9404) that the Kafka CR's metricsConfig exposes. Scrapes /metrics -> kafka_*.
+  - job_name: "kafka"
+    scrape_interval: 30s
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - datalake
+    relabel_configs:
+      # Keep only the Strimzi-managed broker pods (component=kafka) and their
+      # named metrics container port.
+      - source_labels:
+          [__meta_kubernetes_pod_label_strimzi_io_kind, __meta_kubernetes_pod_container_port_name]
+        action: keep
+        regex: Kafka;tcp-prometheus
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        action: replace
+        target_label: node
+      - target_label: job
+        replacement: kafka
+
+  # Strimzi Kafka Connect worker pods. Same story: no annotations, so discover the
+  # Connect pods in ns `datalake` and keep the `tcp-prometheus` (9404) port the
+  # KafkaConnect CR's metricsConfig exposes. Scrapes /metrics -> kafka_connect_*.
+  - job_name: "kafka-connect"
+    scrape_interval: 30s
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - datalake
+    relabel_configs:
+      - source_labels:
+          [__meta_kubernetes_pod_label_strimzi_io_kind, __meta_kubernetes_pod_container_port_name]
+        action: keep
+        regex: KafkaConnect;tcp-prometheus
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        action: replace
+        target_label: node
+      - target_label: job
+        replacement: kafka-connect

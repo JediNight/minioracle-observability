@@ -36,6 +36,16 @@ spec:
   replicas: 1
   bootstrapServers: oracle-kafka-kafka-bootstrap.datalake.svc:9092
   image: data-lake-connect:m8.4-s3fileio
+  # Enable JMX Prometheus Exporter: Strimzi injects the exporter javaagent and
+  # exposes Connect worker/connector/task metrics on port 9404 (named
+  # `tcp-prometheus`). Rules live in the `connect-metrics` ConfigMap
+  # (connect-metrics-configmap.yaml).
+  metricsConfig:
+    type: jmxPrometheusExporter
+    valueFrom:
+      configMapKeyRef:
+        name: connect-metrics
+        key: metrics-config.yml
   config:
     group.id: oracle-connect
     offset.storage.topic: connect-offsets
