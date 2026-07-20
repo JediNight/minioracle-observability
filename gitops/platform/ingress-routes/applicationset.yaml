@@ -1,0 +1,37 @@
+# Host-based HTTPRoutes for the platform/observability UIs, routed through the
+# Cilium Gateway `platform-gw` (kube-system). Each HTTPRoute lives in ITS
+# BACKEND's namespace (explicit metadata.namespace) so no ReferenceGrant is
+# needed — a route may reference a Service in its own namespace freely.
+# The Application's destination.namespace is only a default; every resource
+# here carries an explicit namespace, so ArgoCD applies each one where it says.
+# wave "2" so it reconciles after the backends (grafana/VM/VL at wave 1) exist,
+# giving the routes their ResolvedRefs=True on the first pass.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: ingress-routes
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - cluster: localdev
+  template:
+    metadata:
+      name: ingress-routes
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+    spec:
+      project: default
+      source:
+        repoURL: file:///mnt/minioracle-observability
+        targetRevision: HEAD
+        path: gitops/platform/ingress-routes/resources
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true

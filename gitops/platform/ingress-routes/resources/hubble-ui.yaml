@@ -1,0 +1,20 @@
+# Hubble UI — host hubble.mo.test → hubble-ui:80 (kube-system namespace).
+# Host-based replacement for the old path-based route that lived in the Gateway
+# manifest; a hostname-less catch-all there would have shadowed the other hosts.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hubble-ui
+  namespace: kube-system
+spec:
+  parentRefs:
+    - name: platform-gw
+      namespace: kube-system
+  hostnames:
+    - hubble.mo.test
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: hubble-ui
+          port: 80

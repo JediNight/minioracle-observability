@@ -1,0 +1,18 @@
+# VictoriaMetrics (vmui at /vmui) — host vm.mo.test → :8428 (observability ns).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: victoria-metrics
+  namespace: observability
+spec:
+  parentRefs:
+    - name: platform-gw
+      namespace: kube-system
+  hostnames:
+    - vm.mo.test
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: victoria-metrics-victoria-metrics-single-server
+          port: 8428

@@ -1,7 +1,9 @@
-# Cilium Gateway API — L7 ingress for platform UIs.
-# On kind the LoadBalancer has no external address (no LB implementation), so
-# host access is via `task ui` (port-forward). The Gateway still routes L7
-# traffic through Cilium's envoy in-cluster.
+# Cilium Gateway API — the single L7 ingress for the platform/observability UIs.
+# Its LoadBalancer service (cilium-gateway-platform-gw) is pinned to NodePort
+# 30081, which kind maps to host 8091 — so http://localhost:8091 hits the
+# gateway's Envoy, which routes by hostname to Grafana/Hubble/VM/VL.
+# Host-based HTTPRoutes live in gitops/platform/ingress-routes/ (one per
+# backend, in each backend's own namespace — hence from: All below).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -15,19 +17,4 @@ spec:
       port: 80
       allowedRoutes:
         namespaces:
-          from: Same
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: hubble-ui
-  namespace: kube-system
-spec:
-  parentRefs:
-    - name: platform-gw
-  rules:
-    - matches:
-        - path: { type: PathPrefix, value: / }
-      backendRefs:
-        - name: hubble-ui
-          port: 80
+          from: All
