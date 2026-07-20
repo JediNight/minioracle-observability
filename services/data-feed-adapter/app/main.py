@@ -53,6 +53,9 @@ SOURCE_FALLBACK = Counter(
     "adapter_source_fallback_total",
     "Number of /price responses served from the cached fallback price",
 )
+# Initialize the labeled child so the series is exported at 0 (visible in VM)
+# even before the first upstream error.
+SOURCE_ERRORS.labels(source="alpaca")
 
 _rng = random.Random()
 _last_price = SEED_PRICE
