@@ -73,11 +73,24 @@ tasks:
       - kubectl --context kind-{{.CLUSTER_NAME}} -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
       - echo ""
 
-  ui:
-    desc: Show UI endpoints (Grafana + ArgoCD are on host NodePorts)
+  gateway-expose:
+    desc: Pin the Cilium Gateway LB service to NodePort 30081 (kind maps host 8091 → 30081)
     cmds:
-      - 'echo "Grafana: http://localhost:8091 (admin / minioracle-admin)"'
-      - 'echo "ArgoCD:  http://localhost:8090 (admin / run: task argocd-password)"'
+      # The gateway is the single host-facing ingress. kind maps host 8091 → nodePort
+      # 30081; Grafana freed that nodePort (ClusterIP), so the gateway claims it here.
+      # Cilium does not revert this patch. Re-run after a cluster rebuild.
+      - kubectl --context kind-{{.CLUSTER_NAME}} -n kube-system patch svc cilium-gateway-platform-gw --type merge -p '{"spec":{"ports":[{"name":"port-80","port":80,"targetPort":80,"nodePort":30081}]}}'
+      - 'echo "Gateway pinned to nodePort 30081 → host 8091. Add to /etc/hosts: 127.0.0.1 grafana.mo.test vm.mo.test vl.mo.test hubble.mo.test"'
+
+  ui:
+    desc: Show UI endpoints (all observability UIs via the gateway on host 8091)
+    cmds:
+      - 'echo "Gateway (host 8091) routes by hostname — add to /etc/hosts: 127.0.0.1 grafana.mo.test vm.mo.test vl.mo.test hubble.mo.test"'
+      - 'echo "Grafana:        http://grafana.mo.test:8091 (admin / minioracle-admin)"'
+      - 'echo "VictoriaMetrics: http://vm.mo.test:8091/vmui/"'
+      - 'echo "VictoriaLogs:    http://vl.mo.test:8091/select/vmui/"'
+      - 'echo "Hubble UI:       http://hubble.mo.test:8091/"'
+      - 'echo "ArgoCD:          http://localhost:8090 (admin / run: task argocd-password)"'
 
   dashboards:
     desc: Apply Grafana dashboards-as-code (run AFTER task up + grafana app is Healthy)

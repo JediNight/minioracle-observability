@@ -1,4 +1,7 @@
-# Grafana single instance, exposed to the host on NodePort 30081 (→ host 8091).
+# Grafana single instance. Host access is now via the Cilium Gateway
+# (platform-gw): host 8091 → nodePort 30081 → gateway Envoy → grafana.mo.test.
+# Grafana therefore uses a plain ClusterIP service and frees NodePort 30081 for
+# the gateway to claim (see `task gateway-expose` / gitops/platform/gateway).
 # Fixed admin credentials (consumed by a later Terraform stage) and three
 # proxy datasources with fixed UIDs so dashboards/Terraform can reference them.
 
@@ -6,10 +9,9 @@
 adminUser: admin
 adminPassword: minioracle-admin
 
-# Expose Grafana on a stable NodePort; the kind cluster maps host 8091 → 30081.
+# ClusterIP — the gateway is the single host-facing entrypoint now.
 service:
-  type: NodePort
-  nodePort: 30081
+  type: ClusterIP
 
 # Persist Grafana state (SQLite DB, etc.) on the local-path StorageClass.
 persistence:
