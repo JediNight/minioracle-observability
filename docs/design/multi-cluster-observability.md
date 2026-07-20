@@ -52,27 +52,45 @@ multi-level `vmselect`. Use it *transitionally* while the fleet is mixed
 query endpoint; **sunset it** once every region is on VM. Do not bake it into
 the end-state.
 
-## 3. Load balancing
+## 3. Load balancing (AWS / EKS)
 
-Every VM component that is **stateless** scales horizontally behind a load
-balancer; **`vmauth`** is the VM-native auth + routing + load-balancing proxy
-and is the standard front door.
+All clusters are **EKS, multi-AZ**. Load balancers are provisioned by the **AWS
+Load Balancer Controller** (an `Ingress` → **ALB**, a `Service type=LoadBalancer`
++ annotations → **NLB**). The LB choice is **per-path**: L4 **NLB** for the
+high-throughput / gRPC *ingest* paths, L7 **ALB** for the HTTP *query/UI* paths.
+`vmauth` sits **behind** the LB as the app-layer auth / tenant-routing / dedup
+proxy (LB does transport + edge, `vmauth` does VM-aware routing).
 
-| Path | Front door | Backends (scaled) |
-|---|---|---|
-| **Ingest (metrics)** | regional `vmauth` (or k8s Service/LB) | `vminsert` ×N (stateless) → `vmstorage` shards |
-| **Ingest (logs)** | regional `vmauth` | `vlinsert` ×N → `vlstorage` |
-| **Ingest (traces)** | OTel gateway (autoscaled) / LB | Tempo distributors |
-| **Query (metrics)** | global `vmauth` | top-level `vmselect` ×N → regional `vmselect` |
-| **Query (logs)** | `vmauth` | `vlselect` ×N |
-| **Grafana → backends** | `vmauth` (metrics/logs), per-region Tempo | — |
+| Path | AWS LB | Behind it | Backends (scaled) |
+|---|---|---|---|
+| **Ingest — metrics** (spoke `vmagent` remote-write) | **NLB** (internal) | `vmauth` | `vminsert` ×N → `vmstorage` shards |
+| **Ingest — logs** (agent → VL) | **NLB** (internal) | `vmauth` | `vlinsert` ×N → `vlstorage` |
+| **Ingest — traces** (OTLP **gRPC**) | **NLB** (internal) | OTel gateway (autoscaled) | Tempo distributors |
+| **Query — metrics** (Grafana → global) | **ALB** (L7, TLS, WAF) | global `vmauth` | top-level `vmselect` ×N → regional `vmselect` |
+| **Query — logs** | **ALB** | `vmauth` | `vlselect` ×N |
+| **UI — Grafana** | **ALB** with **OIDC auth** | — | Grafana (HA) |
 
-Principles: `vminsert`/`vmselect`/`vlinsert`/`vlselect` are stateless → run
-≥2 replicas behind the LB with a PodDisruptionBudget. `vmstorage`/`vlstorage`
-are stateful (sharded, `-replicationFactor≥2` for HA). `vmagent` on each spoke
-can list **multiple** `remoteWrite.url`s (or point at regional `vmauth`) so a
-single vminsert/AZ loss doesn't drop ingestion; its on-disk queue buffers
-during a hub outage and replays on recovery.
+**Why the split:** NLB is right for millions of remote-write/OTLP-gRPC req/s
+(L4, low latency, static IPs, gRPC-native, cheaper per request); ALB is right
+for the HTTP query/UI surface (host/path routing, TLS termination, WAF,
+OIDC/SSO on Grafana). Ingest LBs are **internal** (not internet-facing);
+only the Grafana/query ALB is public (or private-behind-VPN).
+
+**Principles:** `vminsert`/`vmselect`/`vlinsert`/`vlselect` are stateless → ≥2
+replicas across AZs behind the LB with a PodDisruptionBudget; `vmstorage`/
+`vlstorage` are stateful (sharded, `-replicationFactor≥2`, one replica per AZ).
+Each spoke's `vmagent` targets its regional ingest NLB and buffers on its
+on-disk queue during a hub blip, replaying on recovery.
+
+## 3b. Cross-region fabric
+
+Cross-region links — the global `vmselect` reaching each region's `vmselect`,
+the VictoriaLogs multilevel `vlselect` reaching regional VL, and the
+meta-monitors watching each other's hubs — run **privately over AWS Transit
+Gateway** (hub-and-spoke VPC mesh), hitting each region's **internal** NLBs.
+No cross-region traffic traverses the public internet. (VPC peering or
+PrivateLink are drop-in alternatives for a smaller region count.) **Route 53**
+latency/failover routing points users at the nearest healthy regional query ALB.
 
 ## 4. Meta-monitoring — "who watches the watcher"
 
@@ -134,6 +152,12 @@ capacity/latency → ticket + Slack.
 - **Auth between spoke and hub:** `vmauth` tokens or mTLS on the remote-write /
   OTLP path; the meta-monitor uses independent credentials so a compromised or
   broken main-stack secret doesn't blind it.
+- **AWS specifics:** `vmstorage`/`vlstorage` PVs on **EBS gp3** (EBS CSI driver);
+  S3 access for long-term metrics + Tempo blocks via **IRSA** (per-pod IAM roles,
+  no static keys); app secrets (Alpaca, `vmauth` tokens) in **Secrets Manager**
+  surfaced via the **External Secrets Operator**; node autoscaling via
+  **Karpenter**. The meta-monitor runs in a separate account/OU or at least a
+  separate VPC so its blast radius is independent of the main stack.
 
 ---
 
