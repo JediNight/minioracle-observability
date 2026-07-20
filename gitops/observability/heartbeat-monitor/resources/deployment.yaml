@@ -33,6 +33,8 @@ spec:
               value: "90"
             - name: MAILPIT_SMTP
               value: "mailpit.observability.svc:1025"
+            - name: DMS_EMAIL_TO
+              value: "tafawibe@gmail.com"
           livenessProbe:
             httpGet:
               path: /healthz

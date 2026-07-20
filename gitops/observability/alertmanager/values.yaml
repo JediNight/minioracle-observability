@@ -40,7 +40,7 @@ config:
         - url: "http://webhook-receiver.observability.svc:5001/"
           send_resolved: true
       email_configs:
-        - to: "oncall@minioracle.local"
+        - to: "tafawibe@gmail.com"
           send_resolved: true
     # The Watchdog's dedicated sink: the heartbeat-monitor's /heartbeat endpoint.
     - name: deadmanswitch
