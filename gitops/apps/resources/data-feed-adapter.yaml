@@ -30,6 +30,18 @@ spec:
             - name: http
               containerPort: 8000
           env:
+            - name: SYMBOL
+              value: "ETH/USD"
+            - name: ALPACA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: alpaca-creds
+                  key: ALPACA_API_KEY
+            - name: ALPACA_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: alpaca-creds
+                  key: ALPACA_SECRET_KEY
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
             - name: OTEL_SERVICE_NAME

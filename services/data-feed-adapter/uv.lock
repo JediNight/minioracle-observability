@@ -144,6 +144,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "opentelemetry-distro" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-instrumentation-fastapi" },
@@ -162,6 +163,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.111" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "opentelemetry-distro", specifier = ">=0.47b0" },
     { name = "opentelemetry-exporter-otlp", specifier = ">=1.26" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.47b0" },
