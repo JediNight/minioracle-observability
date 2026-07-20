@@ -1,0 +1,155 @@
+# MiniOracle — Local Observability Pipeline (Design & As-Built)
+
+**Date:** 2026-07-20
+**Scope:** a complete observability pipeline (metrics, logs, traces) that runs
+**entirely on a local machine**, per the project brief.
+**Framing:** built VictoriaMetrics-forward, for a team evaluating a move off the
+Prometheus-centred Grafana stack.
+
+---
+
+## 1. Overview
+
+MiniOracle is a toy **decentralized oracle network (DON)** — a Chainlink-style
+price oracle — built to serve as a realistic, always-busy **telemetry source**.
+An `aggregator` fans a price request out to three `oracle-node` replicas; each
+node calls a `data-feed-adapter` that fetches a live crypto price (Alpaca); the
+aggregator medianizes the responses into a signed answer. The point is not the
+oracle; it is that **one oracle round exercises every observability plane at
+once**, which makes the pipeline easy to demonstrate and easy to reason about.
+
+The stack is deliberately **VictoriaMetrics-forward**: it shows that
+VictoriaMetrics (metrics), VictoriaLogs (logs), and Grafana Tempo (traces) are a
+credible, lighter-footprint replacement for a Prometheus-centred Grafana stack —
+while keeping the parts that matter: Prometheus scrape compatibility, PromQL,
+dashboards-as-code, and a Prometheus-style alerting chain.
+
+---
+
+## 2. Architecture (as-built)
+
+![Local (KIND) architecture](../diagrams/architecture-local.png)
+
+The whole system runs on a single **Cilium-native KIND cluster**, provisioned
+from zero with one command (`task up`) and thereafter self-healing through
+GitOps.
+
+### Platform / CNI
+Terraform seeds **Cilium** imperatively (resolving the bootstrap paradox — a
+CNI-less cluster cannot schedule ArgoCD), installs **ArgoCD**, then hands control
+to an **App-of-ApplicationSets** that manages every other component in
+dependency-ordered sync waves. Cilium provides the CNI, a sidecar-free **L7
+service mesh**, the **Gateway API** ingress (Envoy-based), and **Hubble** for
+eBPF network-flow visibility.
+
+### Applications (`ns: minioracle`)
+Three OpenTelemetry-instrumented Python/FastAPI services: `aggregator`,
+`oracle-node` (a 3-replica **StatefulSet**, giving each node a stable identity),
+and `data-feed-adapter`, which calls the external **Alpaca Crypto API**. An L7
+Cilium network policy on the adapter demonstrates the mesh: an unauthorized
+`POST` is rejected at L7 (403) and unlabeled pods are dropped at L3.
+
+### Observability (`ns: observability`)
+- **Collection.** An **OTel Collector gateway** is the single OTLP front door;
+  an **OTel log agent** (DaemonSet) ships pod logs to it. **vmagent** provides
+  the Prometheus-style pull path.
+- **Storage (PersistentVolume-backed).** **VictoriaMetrics** (single-node),
+  **VictoriaLogs**, and **Tempo** — each on a PV via `local-path-provisioner`.
+- **Visualize / alert.** **Grafana** (datasources via Helm; dashboards as code
+  via the Terraform `grafana` provider), **vmalert**, and **Alertmanager**.
+
+### The three logical pipelines
+The brief asks for one pipeline each for metrics, logs, and traces; the stack
+provides all three, with **both OTLP-push and Prometheus-pull** ingestion:
+
+1. **Metrics** — *pull:* **vmagent** service-discovers and scrapes `/metrics`
+   from the apps, Kafka, and Postgres, then `remote_write`s to VictoriaMetrics
+   (the drop-in Prometheus replacement, and the heart of the migration story).
+   *push:* app OTLP metrics via the collector are also accepted.
+2. **Logs** — apps and the OTel log-agent DaemonSet send logs (OTLP / pod-stdout)
+   to the collector → **VictoriaLogs**; `trace_id` is carried for correlation.
+3. **Traces** — apps emit OTLP spans → collector → **Tempo**; Grafana links
+   trace → logs on `trace_id`.
+
+### Data pipeline (`ns: datalake`) — bonus fused CDC path
+Each oracle answer becomes analytics data: the aggregator writes to **Postgres**;
+**Debezium** (in **Kafka Connect**) captures the change → **Kafka** (Strimzi) →
+the **Iceberg sink** writes **parquet** to **MinIO** (S3-compatible), catalogued
+by the **Iceberg REST catalog**.
+
+### One round, five planes
+A single oracle round produces, at once: a **trace** in Tempo
+(`aggregator → oracle-node → data-feed-adapter`, with the Alpaca call as a child
+span); the round's `oracle_price` and SLI **metrics** in VictoriaMetrics; a
+structured **log** (carrying `trace_id`) in VictoriaLogs; eBPF **network flows**
+in Hubble; and — after the write — a durable **Iceberg row** on MinIO. When
+deviation exceeds 5%, a `PriceDeviationSpike` **alert** fires vmalert →
+Alertmanager → webhook and is itself queryable back in VictoriaLogs.
+
+*(Context + sequence dataflow diagrams are in
+`docs/plans/2026-07-18-minioracle-observability-design.md` §11.)*
+
+---
+
+## 3. Design rationale
+
+**VictoriaMetrics over Prometheus.** VictoriaMetrics keeps Prometheus's scrape
+model, PromQL, and remote-write, at a fraction of the memory/disk footprint —
+the migration thesis in one line: keep the interface, shed the cost.
+
+**Push *and* pull, both.** OTLP push suits traces and logs (event streams the app
+emits). Pull (`vmagent` scraping `/metrics`) suits metrics — central control of
+cardinality, relabeling, and discovery, and exactly what a Prometheus shop
+already runs. Supporting both fits existing instrumentation without a rewrite.
+
+**VictoriaLogs & Tempo.** VictoriaLogs pairs naturally with VictoriaMetrics
+(same operational model, LogsQL beside PromQL) and is far lighter than ELK.
+Tempo is the pragmatic trace store: cheap object-storage backend and
+trace-to-logs correlation in Grafana via `trace_id`.
+
+**Cilium / Hubble as a second observability plane.** OTel gives *application*
+truth; Hubble's eBPF flow logs give *network* truth — together they answer
+"is it the app or the network?" without hand-instrumenting the network.
+
+**Dashboards & alerting as code.** Dashboards are provisioned through the
+Terraform `grafana` provider (version-controlled, reviewable). `vmalert` reads
+rules from VictoriaMetrics and notifies **Alertmanager**; alert state is written
+back to VM (survives restarts) and alert events land in VictoriaLogs — actionable
+*and* auditable.
+
+**Reliability / repeatability / operability.** Terraform + ArgoCD make the whole
+stack reproducible from `task up` and self-healing thereafter; every stateful
+store is PersistentVolume-backed (`proof-persistence.sh` kills the VM pod to
+prove history survives); `task verify` asserts all five planes end-to-end.
+
+---
+
+## 4. Operability signals
+
+**Health checks.** Every service exposes liveness/readiness probes; ArgoCD
+reports sync/health per application; `task verify` asserts all five planes plus
+the CDC path; `proof-persistence.sh` proves PV-backed history survives a pod
+restart.
+
+**Alert rules** (`vmalert`, group `minioracle`):
+
+| Alert | Expression (summary) | Severity |
+|---|---|---|
+| `FeedStale` | `max(oracle_feed_staleness_seconds) > 60` | critical |
+| `TooFewNodes` | `min(oracle_nodes_responded) < 2` | warning |
+| `PriceDeviationSpike` | `max(oracle_round_deviation_pct) > 5` | warning |
+| `AdapterErrorRateHigh` | adapter fetch error ratio `> 0.2` over 2m | warning |
+
+**Dashboards** (provisioned as code):
+1. **Platform & Network Health** — Hubble flows/drops, scrape targets up, pod memory.
+2. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.
+3. **Kafka Broker** — controller, under-replicated/offline partitions, throughput.
+4. **Kafka Connect / CDC** — task status, sink/source rates, consumer lag.
+5. **Postgres / CDC Source** — the source side, including replication-slot lag.
+
+**Service logs.** All component stdout is shipped by the OTel log-agent DaemonSet
+into VictoriaLogs, queryable in Grafana and correlated to traces by `trace_id`.
+
+**CDC SLI.** **Replication-slot lag** is the primary CDC service-level indicator —
+how far the Iceberg sink trails live writes (i.e. how stale the data lake is);
+consumer lag and the sink's active-record backlog corroborate it.
