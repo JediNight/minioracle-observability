@@ -139,6 +139,8 @@ Keep the central model until a concrete driver forces regionalization:
 - **Scale / blast radius** — one central store is a single failure domain, or
   ingest outgrows a single region.
 
+![Regional-hub scale-out](../diagrams/architecture-multicluster.png)
+
 Then: run a **VM cluster + VL + Tempo hub per region** (spokes write to their
 local hub), and put a **global read layer** on top —
 - **Metrics:** **multi-level `vmselect`** (top-level → regional vmselects;
