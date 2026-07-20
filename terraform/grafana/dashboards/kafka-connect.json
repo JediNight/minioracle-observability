@@ -1,0 +1,148 @@
+{
+  "title": "Kafka Connect / CDC",
+  "uid": "minioracle-kafka-connect",
+  "tags": ["minioracle", "datalake"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Worker Task Count",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 },
+      "description": "Total tasks assigned to the Connect worker.",
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum(kafka_connect_worker_task_count)" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Running Tasks by Connector",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 0 },
+      "description": "Number of RUNNING tasks per connector. Red if a connector has zero running tasks.",
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_worker_connector_running_task_count)", "legendFormat": "{{connector}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Failed Tasks",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 0 },
+      "description": "Tasks in FAILED state across all connectors. Should be 0.",
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum(kafka_connect_worker_connector_failed_task_count)" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Connector Task Status",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 0 },
+      "description": "Per-task status flag (1 = in that state) by connector and status.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 30, "stacking": { "mode": "normal" } }, "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "kafka_connect_connector_task_status", "legendFormat": "{{connector}} t{{task}} {{status}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Sink Record Write Rate (Iceberg sink)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "description": "Records the Iceberg sink reads from Kafka and sends downstream. This is the sink throughput.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 20 }, "unit": "wps" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_sink_task_sink_record_send_rate)", "legendFormat": "{{connector}} send" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_sink_task_sink_record_read_rate)", "legendFormat": "{{connector}} read" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Source Record Write Rate (Postgres CDC source)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "description": "Records the Debezium Postgres source polls and writes into Kafka.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 20 }, "unit": "wps" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_source_task_source_record_write_rate)", "legendFormat": "{{connector}} write" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_source_task_source_record_poll_rate)", "legendFormat": "{{connector}} poll" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Consumer Lag by Topic (sink consumer)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "description": "Records behind the log head for the sink task's consumer, per topic. A rising cdc topic lag is the signal that would have caught the M8 sink-coordinator stall (records being produced but not committed by the Iceberg sink).",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 }, "unit": "short", "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"] } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "max by (topic) (kafka_consumer_fetch_manager_records_lag)", "legendFormat": "{{topic}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Sink Active Records (uncommitted backlog)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "description": "Records read by the sink but not yet flushed/committed. A growing value alongside flat throughput indicates a stalled sink coordinator.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 }, "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (kafka_connect_sink_task_sink_record_active_count)", "legendFormat": "{{connector}}" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Rebalance Rate (worker)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 },
+      "description": "Group coordinator rebalance rate. Frequent rebalances disrupt task processing.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 }, "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum(rate(kafka_connect_coordinator_rebalance_total[5m]))", "legendFormat": "rebalances/s" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum(rate(kafka_connect_coordinator_failed_rebalance_total[5m]))", "legendFormat": "failed rebalances/s" }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Task Errors (rate/s)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 },
+      "description": "Record-level failures and retries reported by connector tasks.",
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 }, "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (rate(kafka_connect_task_error_total_record_failures[5m]))", "legendFormat": "{{connector}} record failures" },
+        { "refId": "B", "datasource": { "type": "prometheus", "uid": "victoriametrics" }, "expr": "sum by (connector) (rate(kafka_connect_task_error_total_retries[5m]))", "legendFormat": "{{connector}} retries" }
+      ]
+    }
+  ]
+}

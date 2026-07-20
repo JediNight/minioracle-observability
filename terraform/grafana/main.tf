@@ -21,6 +21,21 @@ resource "grafana_dashboard" "platform_network_health" {
   config_json = file("${path.module}/dashboards/platform-network-health.json")
 }
 
+resource "grafana_dashboard" "kafka_broker" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/kafka.json")
+}
+
+resource "grafana_dashboard" "kafka_connect" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/kafka-connect.json")
+}
+
+resource "grafana_dashboard" "postgres_cdc" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/postgres-cdc.json")
+}
+
 output "dashboard_url" {
   # provider's .url already includes the Grafana host
   value = grafana_dashboard.platform_network_health.url
