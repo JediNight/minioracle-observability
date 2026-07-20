@@ -19,6 +19,13 @@ persistence:
   storageClassName: local-path
   size: 2Gi
 
+# Disable the init-chown-data initContainer. On pod RESTART it fails with
+# "chown: /var/lib/grafana/{pdf,csv,png}: Permission denied" on the runtime
+# export dirs grafana (uid 472) created. podSecurityContext fsGroup:472 already
+# grants volume access, so this chown container is redundant and blocks restarts.
+initChownData:
+  enabled: false
+
 # VictoriaLogs datasource plugin — required for the VictoriaLogs datasource type.
 plugins:
   - victoriametrics-logs-datasource
