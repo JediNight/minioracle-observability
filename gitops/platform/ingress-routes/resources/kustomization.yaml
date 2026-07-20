@@ -6,3 +6,4 @@ resources:
   - victoria-logs.yaml
   - hubble-ui.yaml
   - mailpit.yaml
+  - alertmanager.yaml

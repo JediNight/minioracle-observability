@@ -5,6 +5,11 @@
 #     (the independent dead-man's-switch). The Watchdog child route pings the
 #     monitor every ~30s and does NOT email — its heartbeat is the liveness proof.
 
+# Public URL Alertmanager advertises (the "View In Alertmanager" link in emails
+# and the UI's own links). Exposed via the Cilium Gateway at alertmanager.mo.test.
+extraArgs:
+  web.external-url: http://alertmanager.mo.test:8091
+
 # Persist silence/notification state on local-path so it survives restarts.
 persistence:
   enabled: true
