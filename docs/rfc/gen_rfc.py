@@ -180,7 +180,7 @@ rich([
 rich([
     ("Decision requested: ", True, False, ACCENT),
     ("approval to adopt this stack as the standard local observability platform, land the "
-     "reference repository, and run a pilot with one application team (see §11). A follow-on "
+     "reference repository, and run a pilot with one application team. A follow-on "
      "RFC will cover the production deployment.", False, False, None),
 ])
 
@@ -413,17 +413,40 @@ doc.add_heading("6.1 Health checks", level=2)
 para("Every service exposes liveness/readiness probes; ArgoCD reports sync/health per "
      "application. task verify asserts all five telemetry planes plus the CDC path end-to-end.")
 doc.add_heading("6.2 Alert rules (vmalert)", level=2)
+para("The alerts are symptom-based: they page on what a consumer of the oracle would feel, "
+     "not on internal causes. That keeps the set small, actionable, and resistant to fatigue "
+     "(Google SRE's golden signals; Rob Ewaschuk's rule that a page must be urgent, actionable, "
+     "and user-visible). For an oracle the user-facing SLIs are freshness, quorum, and "
+     "correctness. Those are the same properties a production data feed such as Chainlink "
+     "defines health by: a heartbeat (maximum staleness) and a deviation threshold. Our rules "
+     "encode exactly those.")
 table(
-    ["Alert", "Condition", "Severity"],
+    ["Alert", "Condition", "Signal / why this metric", "Severity"],
     [
-        ["FeedStale", "no completed round in 60s", "critical"],
-        ["TooFewNodes", "responding nodes < quorum", "warning"],
-        ["PriceDeviationSpike", "round deviation > 5%", "warning"],
-        ["AdapterErrorRateHigh", "fetch error ratio > 0.2 over 2m", "warning"],
-        ["Watchdog", "always firing (dead-man's-switch heartbeat)", "meta"],
+        ["FeedStale", "no completed round in 60s",
+         "Freshness SLI — the feed heartbeat. A stale price is more dangerous than a wrong one: "
+         "consumers act on data they believe is live. Directly user-facing, so it pages.", "critical"],
+        ["TooFewNodes", "responding nodes < quorum",
+         "Redundancy / saturation of the consensus set. Below quorum the median is untrustworthy; "
+         "this leads FeedStale, giving an operator time before the symptom lands.", "warning"],
+        ["PriceDeviationSpike", "round deviation > 5%",
+         "Correctness SLI — the feed deviation threshold. Wide inter-node disagreement flags a bad "
+         "or manipulated source. The 5% band mirrors how a real feed decides to update.", "warning"],
+        ["AdapterErrorRateHigh", "fetch error ratio > 0.2 over 2m",
+         "Errors golden signal (RED) on the upstream dependency. Rising adapter errors predict "
+         "staleness, so this catches the cause before FeedStale becomes the symptom.", "warning"],
+        ["Watchdog", "always firing — vector(1)",
+         "Meta-monitoring heartbeat. Its presence proves rule-eval to Alertmanager works; its "
+         "absence is what the dead-man's-switch detects (6.4).", "meta"],
     ],
-    widths=[1.9, 3.3, 1.4],
+    widths=[1.3, 1.5, 3.1, 0.8],
 )
+para("Two rules keep the set trustworthy. Every alert has a hold-down window (vmalert's for:, "
+     "30s to 2m) so a single scrape blip cannot page — the condition has to persist. Severity is "
+     "tiered by user impact: FeedStale is critical because the product is broken, while the "
+     "leading indicators (quorum, deviation, upstream errors) are warnings that buy time to act. "
+     "Latency and traffic are deliberately left on dashboards, not pages: they are diagnostic, "
+     "not independently actionable, and paging on them is a classic source of alert fatigue.")
 doc.add_heading("6.3 Dashboards (provisioned as code)", level=2)
 for d in [
     "Platform & Network Health — Hubble flows/drops, scrape targets up, pod memory.",
@@ -451,24 +474,9 @@ rich([("Dead-man's-switch: ", True, False, None),
        False, True, None)])
 
 # ===========================================================================
-# 7. RELIABILITY / REPEATABILITY / OPERABILITY
+# 7. ALTERNATIVES CONSIDERED
 # ===========================================================================
-doc.add_heading("7. Reliability, Repeatability, Operability", level=1)
-bullet([("Repeatable — ", True, False, None),
-        ("one command (task up) goes from bare Docker to a running stack; tool and chart "
-         "versions are pinned; the CNI bootstrap paradox is handled deterministically.", False, False, None)])
-bullet([("Reliable — ", True, False, None),
-        ("ArgoCD continuously reconciles desired state; every stateful store is PV-backed and "
-         "survives restarts (proven, not asserted).", False, False, None)])
-bullet([("Operable — ", True, False, None),
-        ("a single Grafana pane over VM/VL/Tempo/Hubble; two observability planes (application "
-         "via OTel, network via eBPF); the stack scrapes itself and a dead-man's-switch guards "
-         "the alerting path; task verify asserts the whole system.", False, False, None)])
-
-# ===========================================================================
-# 8. ALTERNATIVES CONSIDERED
-# ===========================================================================
-doc.add_heading("8. Alternatives Considered", level=1)
+doc.add_heading("7. Alternatives Considered", level=1)
 table(
     ["Alternative", "Why not (for this local platform)"],
     [
@@ -489,7 +497,7 @@ table(
 # ===========================================================================
 # 9. DRAWBACKS, RISKS & MITIGATIONS
 # ===========================================================================
-doc.add_heading("9. Drawbacks, Risks, and Mitigations", level=1)
+doc.add_heading("8. Drawbacks, Risks, and Mitigations", level=1)
 table(
     ["Risk / drawback", "Likelihood", "Impact", "Mitigation"],
     [
@@ -500,16 +508,16 @@ table(
         ["Local ≠ production — behaviour can differ from a clustered deployment.", "Medium", "Low",
          "Design maps 1:1 to managed/clustered equivalents; a follow-on production RFC covers the deltas."],
         ["Trace/log volume at scale — no sampling configured locally.", "Low", "Medium",
-         "Acceptable at demo scale; sampling is an explicit production open question (§13)."],
+         "Acceptable at demo scale; sampling is an explicit production open question (§11)."],
         ["Learning curve — Cilium/eBPF, GitOps, VM ecosystem are new to some teams.", "Medium", "Low",
-         "One-command bring-up; dashboards/alerts as a shared library; piloted rollout (§11)."],
+         "One-command bring-up; dashboards/alerts as a shared library; piloted, additive adoption."],
     ],
     widths=[2.5, 0.9, 0.7, 2.5])
 
 # ===========================================================================
 # 10. SECURITY CONSIDERATIONS
 # ===========================================================================
-doc.add_heading("10. Security Considerations", level=1)
+doc.add_heading("9. Security Considerations", level=1)
 for s in [
     "Network policy: a Cilium L7 policy restricts the data-feed-adapter — only oracle-node may "
     "call it, and only GET /price; unauthorized verbs are rejected at L7 and unlabeled pods are "
@@ -525,34 +533,9 @@ for s in [
     bullet(s)
 
 # ===========================================================================
-# 11. ROLLOUT / ADOPTION
+# 10. SUCCESS CRITERIA (DEFINITION OF DONE)
 # ===========================================================================
-doc.add_heading("11. Rollout and Adoption", level=1)
-for i, s in enumerate([
-    "Land the reference repository and CI that renders diagrams/dashboards from code.",
-    "Pilot with one application team: instrument a service with OpenTelemetry, run task up, and "
-    "validate the trace→metrics→logs→alert loop locally.",
-    "Fold the standard dashboards and alert rules into a shared, versioned library.",
-    "Gather feedback on footprint and ergonomics vs. the current Prometheus stack.",
-    "Author a follow-on production RFC (clustered VictoriaMetrics, managed data services, "
-    "multi-AZ, HA) once the local model is accepted.",
-], 1):
-    bullet(f"{i}. {s}")
-rich([("Rollout strategy: ", True, False, None),
-      ("opt-in and additive. Teams adopt the local platform alongside their current tooling; "
-       "nothing production-facing changes during the pilot, so blast radius is a developer's laptop.",
-       False, False, None)])
-rich([("Rollback plan: ", True, False, None),
-      ("because adoption is additive and local, rollback is simply ", False, False, None),
-      ("task down", False, False, None),
-      (" (tears down the KIND cluster) and reverting the reference repo — there is no data "
-       "migration and no change to any shared/production system to undo. If the pilot is "
-       "inconclusive, teams continue on the existing Prometheus stack unaffected.", False, False, None)])
-
-# ===========================================================================
-# 12. SUCCESS CRITERIA (DEFINITION OF DONE)
-# ===========================================================================
-doc.add_heading("12. Success Criteria (Definition of Done)", level=1)
+doc.add_heading("10. Success Criteria (Definition of Done)", level=1)
 para("Adoption of this RFC is considered successful when:")
 for s in [
     "task up brings the full stack to healthy from a clean machine, and task verify passes "
@@ -570,7 +553,7 @@ for s in [
 # ===========================================================================
 # 13. OPEN QUESTIONS
 # ===========================================================================
-doc.add_heading("13. Open Questions", level=1)
+doc.add_heading("11. Open Questions", level=1)
 for q in [
     "Retention & cardinality budgets for the shared/production tier (out of scope here, but "
     "should be decided before production).",
