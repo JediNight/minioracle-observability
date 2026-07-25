@@ -50,9 +50,11 @@ GitOps.
 Terraform seeds **Cilium** imperatively (resolving the bootstrap paradox — a
 CNI-less cluster cannot schedule ArgoCD), installs **ArgoCD**, then hands control
 to an **App-of-ApplicationSets** that manages every other component in
-dependency-ordered sync waves. Cilium provides the CNI, a sidecar-free **L7
-service mesh**, the **Gateway API** ingress (Envoy-based), and **Hubble** for
-eBPF network-flow visibility.
+dependency-ordered sync waves. That Terraform→ArgoCD handoff is the **GitOps
+Bridge** pattern: Terraform owns only the imperative bootstrap (cluster, CNI,
+ArgoCD itself), and declarative GitOps owns everything after. Cilium provides the
+CNI, a sidecar-free **L7 service mesh**, the **Gateway API** ingress
+(Envoy-based), and **Hubble** for eBPF network-flow visibility.
 
 **Figure 1c — Deployment & bootstrap.** Terraform resolves the CNI paradox
 imperatively, then hands off to ArgoCD, which converges the whole platform in

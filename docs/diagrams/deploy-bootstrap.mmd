@@ -10,7 +10,7 @@ flowchart LR
         ARGO --> ROOT["apply root<br/>App-of-ApplicationSets"]
     end
 
-    ROOT ==> RECON{{"ArgoCD reconciles by sync-wave<br/>(low wave first; self-heals thereafter)"}}
+    ROOT ==>|"GitOps Bridge<br/>imperative → declarative handoff"| RECON{{"ArgoCD reconciles by sync-wave<br/>(low wave first; self-heals thereafter)"}}
 
     subgraph WAVES["② GitOps sync waves"]
         direction TB

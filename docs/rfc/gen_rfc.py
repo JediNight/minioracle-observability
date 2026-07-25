@@ -357,10 +357,13 @@ rich([("Cilium", True, False, None),
       (" provides the CNI, a sidecar-free L7 service mesh, the Gateway API ingress "
        "(Envoy-based), and Hubble for eBPF network-flow visibility. ", False, False, None),
       ("ArgoCD", True, False, None),
-      (" reconciles all workloads from Git; drift is reverted automatically. The CNI "
-       "bootstrap sequence is the one imperative step: a CNI-less cluster cannot schedule "
-       "ArgoCD, so Cilium is seeded first, after which ArgoCD adopts and manages it as an "
-       "early sync-wave.", False, False, None)])
+      (" reconciles all workloads from Git; drift is reverted automatically. Terraform owns "
+       "only the imperative bootstrap — the cluster, the CNI, and ArgoCD itself — then hands "
+       "off to declarative GitOps for everything else. This seam is the ", False, False, None),
+      ("GitOps Bridge", True, False, None),
+      (" pattern. The one wrinkle it has to resolve is the CNI bootstrap paradox: a CNI-less "
+       "cluster cannot schedule ArgoCD, so Cilium is seeded first, after which ArgoCD adopts "
+       "and manages it as an early sync-wave.", False, False, None)])
 rich([("What eBPF buys here is a network plane, not traces. ", True, False, None),
       ("vmagent scrapes Hubble's L7 HTTP metrics (hubble_http_requests_total and the "
        "request-duration histogram) for RED per workload with no app instrumentation, plus "
