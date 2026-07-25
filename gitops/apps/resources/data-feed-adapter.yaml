@@ -32,16 +32,21 @@ spec:
           env:
             - name: SYMBOL
               value: "ETH/USD"
+            # optional: the pod starts even when the secret is absent (e.g. a fresh
+            # cluster before creds are applied). The app then serves its graceful
+            # last-known-good fallback price. Apply the alpaca-creds secret for live data.
             - name: ALPACA_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: alpaca-creds
                   key: ALPACA_API_KEY
+                  optional: true
             - name: ALPACA_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: alpaca-creds
                   key: ALPACA_SECRET_KEY
+                  optional: true
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://otel-collector-opentelemetry-collector.observability.svc:4317"
             - name: OTEL_SERVICE_NAME
