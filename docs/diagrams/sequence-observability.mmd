@@ -1,0 +1,32 @@
+%%{init: {"theme":"base","themeVariables":{"fontSize":"40px","actorFontSize":"40px","actorFontWeight":"700","noteFontSize":"36px","messageFontSize":"36px","messageFontWeight":"600"}}}%%
+sequenceDiagram
+    autonumber
+    participant AGG as aggregator
+    participant OT as OTel Collector
+    participant VM as VictoriaMetrics (metrics)
+    participant VL as VictoriaLogs (logs)
+    participant TP as Tempo (traces)
+    participant VA as vmalert → Alertmanager
+    participant GRA as Grafana
+
+    Note over AGG,TP: PUSH plane — OTLP (spans + logs + metrics), all carry trace_id
+    AGG->>OT: OTLP spans + logs + app metrics
+    OT->>TP: traces
+    OT->>VL: logs (trace_id)
+    OT->>VM: metrics
+
+    Note over AGG,VM: PULL plane — Prometheus scrape
+    VM-->>AGG: vmagent scrapes /metrics (apps, Kafka, Postgres) → remote_write
+
+    Note over AGG,AGG: fused CDC (bonus)
+    AGG->>AGG: INSERT answer → Postgres → Debezium → Kafka → Iceberg → MinIO
+
+    Note over VM,VA: operability — evaluate + alert
+    VA->>VM: evaluate rules (e.g. deviation > 5%)
+    VA-->>VA: fire → Alertmanager → email (Mailpit)
+    VA->>VL: alert event written back (auditable)
+
+    Note over VM,GRA: single pane of glass
+    GRA->>VM: query metrics
+    GRA->>VL: query logs (pivot on trace_id)
+    GRA->>TP: query traces

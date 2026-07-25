@@ -17,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DIAGRAM_CONTEXT = os.path.join(REPO, "docs/diagrams/architecture-local-context.png")
 DIAGRAM = os.path.join(REPO, "docs/diagrams/architecture-local.png")
-DIAGRAM_SEQ = os.path.join(REPO, "docs/diagrams/architecture-local-sequence.png")
+DIAGRAM_SEQ1 = os.path.join(REPO, "docs/diagrams/architecture-sequence-round.png")
+DIAGRAM_SEQ2 = os.path.join(REPO, "docs/diagrams/architecture-sequence-observability.png")
 DIAGRAM_DEPLOY = os.path.join(REPO, "docs/diagrams/architecture-deploy-bootstrap.png")
 OUT = os.path.join(HERE, "RFC-local-observability.docx")
 
@@ -335,9 +336,10 @@ figure(DIAGRAM, 5.4, [
      "namespaces (same colour legend as Figure 1).", False, True, MUTE),
 ])
 para("")
-para("The sequence below traces how telemetry flows through the system for a single "
-     "oracle round — the request path, both ingestion planes, the fused CDC branch, and "
-     "the operability loop that feeds Grafana.")
+para("Two sequence diagrams trace how telemetry flows for a single oracle round. Part 1 is the "
+     "request path that produces a signed answer; Part 2 is what happens to the answer and its "
+     "telemetry — both ingestion planes, the fused CDC branch, the operability loop, and Grafana "
+     "as the single pane of glass.")
 # The wide 12-participant sequence needs more than the 6.8in portrait width or it
 # renders too small to read; put it on its own landscape page (~9.3in usable).
 def _orient(sec, landscape):
@@ -350,12 +352,19 @@ def _orient(sec, landscape):
     sec.top_margin = sec.bottom_margin = Inches(0.6 if landscape else 1.0)
 
 _orient(doc.add_section(WD_SECTION.NEW_PAGE), landscape=True)
-# Figure 3 — sequence (dataflow), required by the brief alongside the context diagram
-figure(DIAGRAM_SEQ, 9.4, [
-    ("Figure 3 — Sequence: one oracle round. PUSH plane = OTLP spans/logs/metrics "
-     "(all carry trace_id); PULL plane = vmagent scrape → remote_write; then rule "
-     "evaluation → Alertmanager → email, with the alert written back to VictoriaLogs.",
-     False, True, MUTE),
+# Figure 3a/3b — sequence split into request-path + telemetry/operability so each half
+# has fewer lifelines and reads large; both on the landscape page.
+figure(DIAGRAM_SEQ1, 9.4, [
+    ("Figure 3a — Sequence, Part 1 (the oracle round): trigger → aggregator fans out to three "
+     "oracle-nodes → data-feed-adapter → Alpaca, medianized into a signed answer. A trace_id is "
+     "created and propagated (W3C context) across every hop.", False, True, MUTE),
+])
+para("")
+figure(DIAGRAM_SEQ2, 9.4, [
+    ("Figure 3b — Sequence, Part 2 (telemetry + operability): PUSH plane = OTLP spans/logs/metrics "
+     "(all carry trace_id); PULL plane = vmagent scrape → remote_write; the fused CDC branch; rule "
+     "evaluation → Alertmanager → email (alert written back to VictoriaLogs); and Grafana querying "
+     "all three stores.", False, True, MUTE),
 ])
 _orient(doc.add_section(WD_SECTION.NEW_PAGE), landscape=False)
 para("")

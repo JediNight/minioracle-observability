@@ -1,0 +1,19 @@
+%%{init: {"theme":"base","themeVariables":{"fontSize":"40px","actorFontSize":"40px","actorFontWeight":"700","noteFontSize":"36px","messageFontSize":"36px","messageFontWeight":"600"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User / scheduler
+    participant AGG as aggregator
+    participant ND as oracle-node ×3
+    participant ADP as data-feed-adapter
+    participant ALP as Alpaca API
+
+    Note over AGG,ADP: one oracle round — trace_id created, propagated via W3C context
+    U->>AGG: trigger round
+    AGG->>ND: GET /observe (trace ctx)
+    ND->>ADP: GET /price (child span)
+    ADP->>ALP: fetch live ETH/USD (child span)
+    ALP-->>ADP: mid price (±jitter, maybe 5xx)
+    ADP-->>ND: price
+    ND-->>AGG: observation
+    AGG->>AGG: medianize → signed answer
+    Note over U,ADP: the signed answer then fans out to telemetry + CDC — see Part 2
