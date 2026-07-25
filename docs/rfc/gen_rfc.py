@@ -249,7 +249,7 @@ table(
         ["NFR-1", "Persist telemetry via Kubernetes PersistentVolumes", "Every stateful store on a PV (local-path); survives pod restart — proven by proof-persistence.sh."],
         ["NFR-2", "Reproducible from zero", "One command (task up) from bare Docker to a healthy stack; pinned tool/chart versions."],
         ["NFR-3", "Self-healing after bring-up", "ArgoCD continuously reconciles desired state; drift is reverted."],
-        ["NFR-4", "Runnable on a developer laptop", "~12–16 GB Docker allocation for the full stack; CDC layer optional for a lighter footprint."],
+        ["NFR-4", "Runnable on a developer laptop", "task up PROFILE=core (~6–8 GB, default); PROFILE=full adds the datalake CDC tier (~12–16 GB)."],
         ["NFR-5", "Verifiable end-to-end", "task verify asserts all five telemetry planes plus the CDC path."],
     ],
     widths=[0.7, 2.9, 3.0],
@@ -501,7 +501,8 @@ table(
     ["Risk / drawback", "Likelihood", "Impact", "Mitigation"],
     [
         ["Resource footprint — the full stack is heavy for a laptop.", "Medium", "Medium",
-         "~12–16 GB Docker allocation; the CDC/analytics layer is optional for a lighter footprint."],
+         "A profile toggle gates the heavy datalake tier: task up PROFILE=core (default, ~6–8 GB) "
+         "runs only observability + apps; PROFILE=full adds the CDC/analytics tier (~12–16 GB)."],
         ["Vendor concentration — metrics + logs on the VictoriaMetrics ecosystem.", "Low", "Medium",
          "Open-source, permissive licence, Prometheus-compatible; exit cost is low (PromQL + instrumentation are portable)."],
         ["Local ≠ production — behaviour can differ from a clustered deployment.", "Medium", "Low",

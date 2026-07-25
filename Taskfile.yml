@@ -3,6 +3,11 @@ version: '3'
 vars:
   CLUSTER_NAME: minioracle
   REPO_MOUNT: /mnt/minioracle-observability
+  # Footprint profile. "core" (default) runs the observability stack + apps only
+  # (~6-8 GB). "full" also brings up the datalake CDC/analytics tier — Kafka,
+  # Kafka Connect, Postgres, MinIO, Iceberg REST (~12-16 GB). Override per run:
+  # `task up PROFILE=full`.
+  PROFILE: '{{default "core" .PROFILE}}'
 
 tasks:
   default:
@@ -24,28 +29,57 @@ tasks:
       - 'docker info >/dev/null 2>&1 && echo "docker running" || { echo "docker NOT running"; exit 1; }'
 
   build-images:
-    desc: Build the MiniOracle service images + the Iceberg-enabled Connect image, load into kind
+    desc: 'Build the MiniOracle service images (+ the Iceberg Connect image when PROFILE=full), load into kind'
     cmds:
       - |
         for svc in data-feed-adapter oracle-node aggregator heartbeat-monitor; do
           echo "==> building ${svc}:local"
           docker build -t "${svc}:local" "services/${svc}"
         done
-      # M8 CDC: the upstream connect image lacks the Iceberg S3/Parquet/Hadoop jars;
-      # this derived image (Dockerfile fetches them from Maven Central) adds them.
-      - echo "==> building data-lake-connect:m8.4-s3fileio"
-      - docker build -t data-lake-connect:m8.4-s3fileio -f gitops/datalake/kafka-connect/Dockerfile gitops/datalake/kafka-connect
-      - kind load docker-image data-feed-adapter:local oracle-node:local aggregator:local heartbeat-monitor:local data-lake-connect:m8.4-s3fileio --name {{.CLUSTER_NAME}}
+      - kind load docker-image data-feed-adapter:local oracle-node:local aggregator:local heartbeat-monitor:local --name {{.CLUSTER_NAME}}
+      # M8 CDC (PROFILE=full only): the upstream connect image lacks the Iceberg
+      # S3/Parquet/Hadoop jars; this derived image fetches them from Maven Central.
+      # Skipped in core to save a slow, heavy image build.
+      - |
+        if [ "{{.PROFILE}}" = "full" ]; then
+          echo "==> building data-lake-connect:m8.4-s3fileio (PROFILE=full)"
+          docker build -t data-lake-connect:m8.4-s3fileio -f gitops/datalake/kafka-connect/Dockerfile gitops/datalake/kafka-connect
+          kind load docker-image data-lake-connect:m8.4-s3fileio --name {{.CLUSTER_NAME}}
+        else
+          echo "==> core profile: skipping datalake Connect image build"
+        fi
 
   up:
-    desc: Zero-to-running local platform (bootstrap + GitOps handoff)
+    desc: 'Zero-to-running local platform. PROFILE=core (default) or full (adds the datalake CDC tier).'
     deps: [check]
     cmds:
       - kind create cluster --config kind-config.yaml
       - task: build-images
+        vars: { PROFILE: '{{.PROFILE}}' }
       - cd terraform && terraform init -upgrade && terraform apply -auto-approve
       - cilium status --wait
+      - task: bootstrap-root
+        vars: { PROFILE: '{{.PROFILE}}' }
       - task: status
+
+  bootstrap-root:
+    desc: 'Apply the root App-of-ApplicationSets. PROFILE=core prunes the datalake tier; full includes it.'
+    cmds:
+      - kubectl --context kind-{{.CLUSTER_NAME}} apply -f gitops/root-appset.yaml
+      # The profile is a directory.exclude on the root app. In core, ArgoCD prunes
+      # the datalake CDC/analytics tier (Kafka, Connect, Postgres, MinIO, Iceberg
+      # REST). The apps still run — the aggregator's Postgres write is best-effort
+      # and simply no-ops when the DB is absent. Re-runnable to flip profiles live.
+      - |
+        if [ "{{.PROFILE}}" = "full" ]; then
+          kubectl --context kind-{{.CLUSTER_NAME}} -n argocd patch application root --type merge \
+            -p '{"spec":{"source":{"directory":{"exclude":null}}}}'
+          echo "PROFILE=full: datalake CDC/analytics tier included."
+        else
+          kubectl --context kind-{{.CLUSTER_NAME}} -n argocd patch application root --type merge \
+            -p '{"spec":{"source":{"directory":{"exclude":"{datalake/**/applicationset.yaml}"}}}}'
+          echo "PROFILE=core: datalake tier excluded (run 'task up PROFILE=full' or 'task bootstrap-root PROFILE=full' for the full stack)."
+        fi
 
   down:
     desc: Tear everything down
