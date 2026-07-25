@@ -271,11 +271,21 @@ doc.add_heading("4. Proposed Design", level=1)
 
 doc.add_heading("4.1 Overview", level=2)
 para("The entire system runs on a single Cilium-native KIND cluster, provisioned from zero "
-     "with one command (task up) and self-healing thereafter through GitOps. Terraform seeds "
-     "the CNI and installs ArgoCD; an App-of-ApplicationSets then manages every component in "
-     "dependency-ordered sync waves. Workloads are organised into three namespaces: the sample "
-     "applications (minioracle), the observability stack (observability), and the analytics "
-     "data pipeline (datalake).")
+     "with one command (task up) and self-healing thereafter. Workloads are organised into "
+     "three namespaces: the sample applications (minioracle), the observability stack "
+     "(observability), and the analytics data pipeline (datalake).")
+rich([("The design rests on the ", False, False, None),
+      ("GitOps Bridge", True, False, ACCENT),
+      (" pattern", True, False, None),
+      (". Terraform owns only the imperative seam — it creates the cluster, seeds the Cilium "
+       "CNI (a CNI-less cluster cannot schedule ArgoCD), and installs ArgoCD — then hands off "
+       "to declarative GitOps. From that handoff on, a single ", False, False, None),
+      ("App-of-ApplicationSets", True, False, None),
+      (" reconciles every component from Git in dependency-ordered sync waves, and drift is "
+       "reverted automatically. The payoff: the imperative surface stays tiny and auditable "
+       "(cluster + CNI + ArgoCD itself), while everything above the platform — apps, "
+       "observability, the data pipeline — is version-controlled, reviewable, and self-healing. "
+       "One command bootstraps it; Git is the source of truth for the rest.", False, False, None)])
 para("The choices that define the platform, and the reasoning behind each:")
 table(
     ["Decision", "Choice", "Rationale"],
@@ -374,11 +384,8 @@ rich([("Cilium", True, False, None),
       (" provides the CNI, a sidecar-free L7 service mesh, the Gateway API ingress "
        "(Envoy-based), and Hubble for eBPF network-flow visibility. ", False, False, None),
       ("ArgoCD", True, False, None),
-      (" reconciles all workloads from Git; drift is reverted automatically. Terraform owns "
-       "only the imperative bootstrap — the cluster, the CNI, and ArgoCD itself — then hands "
-       "off to declarative GitOps for everything else. This seam is the ", False, False, None),
-      ("GitOps Bridge", True, False, None),
-      (" pattern. The one wrinkle it has to resolve is the CNI bootstrap paradox: a CNI-less "
+      (" reconciles all workloads from Git; drift is reverted automatically. The GitOps Bridge "
+       "seam (see 4.1) has one wrinkle to resolve — the CNI bootstrap paradox: a CNI-less "
        "cluster cannot schedule ArgoCD, so Cilium is seeded first, after which ArgoCD adopts "
        "and manages it as an early sync-wave.", False, False, None)])
 rich([("What eBPF buys here is a network plane, not traces. ", True, False, None),
