@@ -200,6 +200,18 @@ rich([
      "ingest, storage, and query independently. A local reference stack lets teams try the "
      "target tools with zero migration risk.", False, False, None),
 ])
+rich([("Quantified impact (estimates — replace bracketed values with our measured numbers): ",
+       True, True, MUTE)], after=2)
+for s in [
+    "Footprint: VictoriaMetrics reports roughly 7–10× lower RAM and ~0.4 bytes/sample on disk "
+    "versus Prometheus for comparable workloads (vendor benchmarks). Against our current "
+    "~[X] GB Prometheus memory / ~[Y] TB retained, that is a material infra saving to validate.",
+    "Operational surface: the status quo runs [N] moving parts (Prometheus + Thanos/Cortex "
+    "components + Loki + …); the target consolidates to a single-vendor operational model.",
+    "Local dev gap: engineers currently [have no / share a] backend to validate instrumentation "
+    "locally, adding ~[Z] hours/week of round-trips through staging — this platform removes them.",
+]:
+    bullet([(s, False, False, None)])
 
 # ===========================================================================
 # 2. GOALS / NON-GOALS
@@ -237,20 +249,40 @@ rich([
     (" — MUST is a hard requirement; SHOULD is a strong recommendation. All rows below are "
      "MUST unless noted.", False, True, MUTE),
 ], after=4)
+doc.add_heading("3.1 Functional requirements", level=2)
 table(
-    ["Requirement", "How this design satisfies it"],
+    ["ID", "Requirement (MUST unless noted)", "How this design satisfies it"],
     [
-        ["Local Kubernetes", "KIND cluster, provisioned by Terraform, managed by ArgoCD (GitOps)."],
-        ["Persist via PersistentVolumes", "local-path-provisioner backs every stateful store on a PV."],
-        ["Receive telemetry via OTLP", "OpenTelemetry Collector gateway: OTLP gRPC/HTTP front door."],
-        ["Metrics scraping (Prometheus pull)", "vmagent service-discovers and scrapes /metrics, remote-writes to VM."],
-        ["Three logical pipelines", "Independent metrics, logs, and traces pipelines (§4.3)."],
-        ["Dataflow diagrams (context + sequence)", "Provided in the reference impl design doc; architecture diagram in §4.1."],
-        ["Operability signals", "Health checks, alert rules, dashboards, email + dead-man's-switch (§6)."],
-        ["Bonus: proof-of-concept", "A full working stack + a fused CDC analytics path (§4.6)."],
+        ["FR-1", "Run on a local Kubernetes environment", "KIND cluster, Terraform-provisioned, ArgoCD-managed (GitOps)."],
+        ["FR-2", "Receive telemetry via OTLP", "OpenTelemetry Collector gateway: OTLP gRPC/HTTP front door."],
+        ["FR-3", "Support Prometheus-style metrics scraping (pull)", "vmagent service-discovers and scrapes /metrics, remote-writes to VM."],
+        ["FR-4", "Provide three independent pipelines (metrics, logs, traces)", "Distinct pipelines with both push and pull ingestion (§4.3)."],
+        ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 5 dashboards, email + dead-man's-switch (§6)."],
+        ["FR-6", "Provide context + sequence dataflow diagrams", "Architecture diagram (§4.1); context/sequence in the reference-impl design doc."],
+        ["FR-7", "SHOULD ship a working proof-of-concept", "Full working stack + a fused CDC analytics path (§4.5–4.6)."],
     ],
-    widths=[2.4, 4.2],
+    widths=[0.7, 2.9, 3.0],
 )
+doc.add_heading("3.2 Non-functional requirements", level=2)
+table(
+    ["ID", "Requirement", "Target / how satisfied"],
+    [
+        ["NFR-1", "Persist telemetry via Kubernetes PersistentVolumes", "Every stateful store on a PV (local-path); survives pod restart — proven by proof-persistence.sh."],
+        ["NFR-2", "Reproducible from zero", "One command (task up) from bare Docker to a healthy stack; pinned tool/chart versions."],
+        ["NFR-3", "Self-healing after bring-up", "ArgoCD continuously reconciles desired state; drift is reverted."],
+        ["NFR-4", "Runnable on a developer laptop", "~12–16 GB Docker allocation for the full stack; CDC layer optional for a lighter footprint."],
+        ["NFR-5", "Verifiable end-to-end", "task verify asserts all five telemetry planes plus the CDC path."],
+    ],
+    widths=[0.7, 2.9, 3.0],
+)
+doc.add_heading("3.3 Out of scope", level=2)
+for s in [
+    "Production sizing (clustered VictoriaMetrics, managed data services, multi-AZ, HA) — a separate RFC.",
+    "Replacing existing production dashboards on day one; this is the tool teams use to build and validate them.",
+    "Application code changes beyond standard OpenTelemetry instrumentation.",
+    "Long-term retention and cardinality budgets for a shared/production tier.",
+]:
+    bullet(s)
 
 # ===========================================================================
 # 4. PROPOSED DESIGN
@@ -431,27 +463,20 @@ table(
 # ===========================================================================
 doc.add_heading("9. Drawbacks, Risks, and Mitigations", level=1)
 table(
-    ["Risk / drawback", "Mitigation"],
+    ["Risk / drawback", "Likelihood", "Impact", "Mitigation"],
     [
-        ["Resource footprint — the full stack (Cilium, VM/VL/Tempo, Kafka, MinIO, apps) is "
-         "heavy for a laptop.",
-         "~12–16 GB is the realistic Docker allocation; the CDC/analytics layer is optional and "
-         "can be omitted for a lighter metrics-logs-traces-only footprint."],
-        ["Vendor concentration — betting the metrics + logs tier on the VictoriaMetrics ecosystem.",
-         "It is open-source with a permissive licence and Prometheus-compatible interfaces; exit "
-         "cost is low because instrumentation and PromQL are portable."],
-        ["Local ≠ production — behaviour can differ from the eventual clustered deployment.",
-         "The design maps 1:1 to managed/clustered equivalents; a follow-on production RFC covers "
-         "the deltas (clustered VM, managed data services, HA)."],
-        ["Trace/log volume at scale — no sampling is configured locally.",
-         "Acceptable at demo scale; sampling strategy is an explicit open question for production "
-         "(§13)."],
-        ["Learning curve — Cilium/eBPF, GitOps, and the VM ecosystem are new to some teams.",
-         "One-command bring-up, dashboards/alerts shipped as a shared library, and a piloted "
-         "rollout (§11) reduce ramp cost."],
+        ["Resource footprint — the full stack is heavy for a laptop.", "Medium", "Medium",
+         "~12–16 GB Docker allocation; the CDC/analytics layer is optional for a lighter footprint."],
+        ["Vendor concentration — metrics + logs on the VictoriaMetrics ecosystem.", "Low", "Medium",
+         "Open-source, permissive licence, Prometheus-compatible; exit cost is low (PromQL + instrumentation are portable)."],
+        ["Local ≠ production — behaviour can differ from a clustered deployment.", "Medium", "Low",
+         "Design maps 1:1 to managed/clustered equivalents; a follow-on production RFC covers the deltas."],
+        ["Trace/log volume at scale — no sampling configured locally.", "Low", "Medium",
+         "Acceptable at demo scale; sampling is an explicit production open question (§13)."],
+        ["Learning curve — Cilium/eBPF, GitOps, VM ecosystem are new to some teams.", "Medium", "Low",
+         "One-command bring-up; dashboards/alerts as a shared library; piloted rollout (§11)."],
     ],
-    widths=[3.0, 3.6],
-)
+    widths=[2.5, 0.9, 0.7, 2.5])
 
 # ===========================================================================
 # 10. SECURITY CONSIDERATIONS
@@ -485,6 +510,16 @@ for i, s in enumerate([
     "multi-AZ, HA) once the local model is accepted.",
 ], 1):
     bullet(f"{i}. {s}")
+rich([("Rollout strategy: ", True, False, None),
+      ("opt-in and additive. Teams adopt the local platform alongside their current tooling; "
+       "nothing production-facing changes during the pilot, so blast radius is a developer's laptop.",
+       False, False, None)])
+rich([("Rollback plan: ", True, False, None),
+      ("because adoption is additive and local, rollback is simply ", False, False, None),
+      ("task down", False, False, None),
+      (" (tears down the KIND cluster) and reverting the reference repo — there is no data "
+       "migration and no change to any shared/production system to undo. If the pilot is "
+       "inconclusive, teams continue on the existing Prometheus stack unaffected.", False, False, None)])
 
 # ===========================================================================
 # 12. SUCCESS CRITERIA (DEFINITION OF DONE)
@@ -504,6 +539,18 @@ for s in [
     "The standard dashboards and alert rules exist as a shared, version-controlled library.",
 ]:
     bullet(s)
+doc.add_heading("12.1 Measurable outcomes (fill targets with our numbers)", level=2)
+table(
+    ["Metric", "Baseline", "Target", "Measurement"],
+    [
+        ["Time for a new engineer to a running trace→metrics→logs loop", "[current]", "< 30 min", "Onboarding stopwatch during pilot"],
+        ["Local telemetry validation without shared staging", "0%", "100% of pilot flows", "Pilot team survey / task audit"],
+        ["Metrics-tier memory footprint vs. current Prometheus", "[X] GB", "≥ 50% lower (validate vs. vendor 7–10×)", "kubectl top / node exporter on comparable load"],
+        ["Alert-chain correctness (rule→notify→dead-man's-switch)", "n/a", "100% pass", "task verify + DMS drill"],
+        ["Teams adopting the shared dashboard/alert library", "0", "[N] pilot teams", "Repo usage / PR adoption"],
+    ],
+    widths=[3.0, 1.0, 1.5, 1.5],
+)
 
 # ===========================================================================
 # 13. OPEN QUESTIONS
