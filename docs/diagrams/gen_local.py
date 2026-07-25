@@ -38,8 +38,11 @@ graph_attr = {
     "dpi": "170",          # crisp when embedded / zoomed
 }
 node_attr = {"fontsize": "18", "fontname": "Helvetica"}
-edge_attr = {"fontsize": "17", "fontname": "Helvetica-Bold"}
+edge_attr = {"fontsize": "26", "fontname": "Helvetica-Bold", "fontcolor": "#0b0b0b"}
 cluster_attr = {"fontsize": "22", "fontname": "Helvetica-Bold"}
+# diagrams.Edge injects its own fontsize=13 per-edge, overriding edge_attr above — so
+# raise the class default once here to make every edge label legible.
+Edge._default_edge_attrs = {"fontcolor": "#0b0b0b", "fontname": "Helvetica-Bold", "fontsize": "28"}
 
 with Diagram(
     "MiniOracle Observability — Local (KIND)",

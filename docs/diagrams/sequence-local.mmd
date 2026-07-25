@@ -1,0 +1,46 @@
+%%{init: {"theme":"base","themeVariables":{"fontSize":"20px","actorFontSize":"20px","noteFontSize":"18px","messageFontSize":"18px"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User / scheduler
+    participant AGG as aggregator
+    participant ND as oracle-node ×3
+    participant ADP as data-feed-adapter
+    participant ALP as Alpaca API
+    participant OT as OTel Collector
+    participant VM as VictoriaMetrics (metrics)
+    participant VL as VictoriaLogs (logs)
+    participant TP as Tempo (traces)
+    participant VA as vmalert → Alertmanager
+    participant GRA as Grafana
+
+    Note over AGG,ADP: one oracle round — trace_id created, propagated via W3C context
+    U->>AGG: trigger round
+    AGG->>ND: GET /observe (trace ctx)
+    ND->>ADP: GET /price (child span)
+    ADP->>ALP: fetch live ETH/USD (child span)
+    ALP-->>ADP: mid price (±jitter, maybe 5xx)
+    ADP-->>ND: price
+    ND-->>AGG: observation
+    AGG->>AGG: medianize → signed answer
+
+    Note over AGG,TP: PUSH plane — OTLP (spans + logs + metrics), all carry trace_id
+    AGG->>OT: OTLP spans + logs + app metrics
+    OT->>TP: traces
+    OT->>VL: logs (trace_id)
+    OT->>VM: metrics
+
+    Note over VM,ADP: PULL plane — Prometheus scrape
+    VM-->>AGG: vmagent scrapes /metrics (apps, Kafka, Postgres) → remote_write
+
+    Note over AGG,VL: fused CDC (bonus)
+    AGG->>AGG: INSERT answer → Postgres → Debezium → Kafka → Iceberg → MinIO
+
+    Note over VM,VA: operability — evaluate + alert
+    VA->>VM: evaluate rules (e.g. deviation > 5%)
+    VA-->>VA: fire → Alertmanager → email (Mailpit)
+    VA->>VL: alert event written back (auditable)
+
+    Note over GRA,TP: single pane of glass
+    GRA->>VM: query metrics
+    GRA->>VL: query logs (pivot on trace_id)
+    GRA->>TP: query traces

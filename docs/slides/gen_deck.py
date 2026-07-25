@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DIAGRAM = os.path.join(REPO, "docs/diagrams/architecture-local.png")
 DIAGRAM_CONTEXT = os.path.join(REPO, "docs/diagrams/architecture-local-context.png")
+DIAGRAM_SEQ = os.path.join(REPO, "docs/diagrams/architecture-local-sequence.png")
+DIAGRAM_DEPLOY = os.path.join(REPO, "docs/diagrams/architecture-deploy-bootstrap.png")
 OUT = os.path.join(HERE, "minioracle-local-observability.pptx")
 
 # ---- palette ---------------------------------------------------------------
@@ -446,7 +448,44 @@ card(s, gx+2*(cw+gap), y, cw, ch, "OPERABLE", GREEN, [
 ])
 
 # ===========================================================================
-# 11 — CLOSING
+# 11 — DATAFLOW SEQUENCE
+# ===========================================================================
+s = prs.slides.add_slide(BLANK); bg(s, PAPER)
+header(s, "DATAFLOW — SEQUENCE", "One oracle round, end to end", 11)
+img_h = Inches(5.15)
+img_w = Emu(int(img_h * (2352 / 1284)))
+s.shapes.add_picture(DIAGRAM_SEQ, Emu(int((SW - img_w) / 2)), Inches(1.5), height=img_h)
+txt(s, Inches(0.6), Inches(6.85), SW - Inches(1.2), Inches(0.5),
+    [[("PUSH = OTLP spans/logs/metrics (all carry trace_id) · PULL = vmagent scrape → remote_write · "
+       "rule eval → Alertmanager → email (alert written back to VictoriaLogs) · Grafana = single pane.",
+       10.5, MUTE, False, True)]], align=PP_ALIGN.CENTER)
+
+# ===========================================================================
+# 12 — DEPLOYMENT / BOOTSTRAP
+# ===========================================================================
+s = prs.slides.add_slide(BLANK); bg(s, PAPER)
+header(s, "DEPLOYMENT — REPRODUCIBLE FROM ZERO", "Terraform seed → ArgoCD sync waves", 12)
+img_h = Inches(5.4)
+img_w = Emu(int(img_h * (2352 / 2325)))
+s.shapes.add_picture(DIAGRAM_DEPLOY, Inches(0.5), Inches(1.5), height=img_h)
+lx = Inches(0.5) + img_w + Inches(0.35)
+lw = SW - lx - Inches(0.45)
+txt(s, lx, Inches(1.6), lw, Inches(5.6),
+    [[("Bootstrap solves the CNI paradox", 14, INK, True, False)],
+     bullet("A CNI-less cluster can't schedule ArgoCD — Terraform seeds Cilium imperatively first", sub=True),
+     bullet("ArgoCD then installs and adopts that Cilium release at wave -10", sub=True),
+     [("", 6, INK, False, False)],
+     [("Then GitOps converges in ordered waves", 14, INK, True, False)],
+     bullet("-5 Gateway API → 0 object store → 1 observability stack", sub=True),
+     bullet("2 ingress routes → 3 Kafka / Postgres → 4 Kafka Connect + apps", sub=True),
+     [("", 6, INK, False, False)],
+     [("Self-healing & verifiable", 14, INK, True, False)],
+     bullet("ArgoCD reconciles drift continuously; task verify asserts all five planes", sub=True),
+     ],
+    space_after=3)
+
+# ===========================================================================
+# 13 — CLOSING
 # ===========================================================================
 s = prs.slides.add_slide(BLANK); bg(s, INK)
 rect(s, 0, Inches(2.35), SW, Inches(0.06), ACCENT)

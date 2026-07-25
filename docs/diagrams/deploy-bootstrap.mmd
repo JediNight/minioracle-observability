@@ -1,0 +1,37 @@
+%%{init: {"theme":"base","themeVariables":{"fontSize":"18px","lineColor":"#555"},"flowchart":{"nodeSpacing":40,"rankSpacing":70}}}%%
+flowchart LR
+    U(["task up"]) --> TF
+
+    subgraph BOOT["① Terraform bootstrap  (imperative — solves the CNI paradox)"]
+        direction TB
+        TF["terraform apply"] --> KIND["kind create cluster<br/>(no CNI yet — nodes NotReady)"]
+        KIND --> SEED["helm install Cilium<br/><i>seed the CNI so pods can schedule</i>"]
+        SEED --> ARGO["install ArgoCD"]
+        ARGO --> ROOT["apply root<br/>App-of-ApplicationSets"]
+    end
+
+    ROOT ==> RECON{{"ArgoCD reconciles by sync-wave<br/>(low wave first; self-heals thereafter)"}}
+
+    subgraph WAVES["② GitOps sync waves"]
+        direction TB
+        W_10["<b>wave -10</b> · Cilium<br/><i>ArgoCD adopts the Terraform-seeded release</i>"]
+        W_5["<b>wave -5</b> · Gateway API (Cilium Gateway / Envoy L7 ingress)"]
+        W0["<b>wave 0</b> · MinIO · Iceberg REST catalog"]
+        W1["<b>wave 1</b> · Observability: VictoriaMetrics · VictoriaLogs · Tempo ·<br/>OTel Collector + log DaemonSet · vmagent · Grafana · vmalert ·<br/>Alertmanager · Mailpit · heartbeat-monitor · webhook-receiver<br/>+ Strimzi operator"]
+        W2["<b>wave 2</b> · Ingress HTTPRoutes (host-based, per backend)"]
+        W3["<b>wave 3</b> · Kafka (Strimzi) · Postgres"]
+        W4["<b>wave 4</b> · Kafka Connect (Debezium + Iceberg sink) · MiniOracle apps<br/>(aggregator · oracle-node ×3 · data-feed-adapter)"]
+        W_10 --> W_5 --> W0 --> W1 --> W2 --> W3 --> W4
+    end
+
+    RECON ==> W_10
+    W4 ==> READY(["task verify ✅<br/>all five planes asserted end-to-end"])
+
+    classDef boot fill:#eaf3ff,stroke:#2b6cb0,color:#0b0b0b;
+    classDef wave fill:#eef7ee,stroke:#2f855a,color:#0b0b0b;
+    classDef gate fill:#fff4e6,stroke:#dd6b20,color:#0b0b0b;
+    classDef done fill:#e6ffed,stroke:#22863a,color:#0b0b0b;
+    class TF,KIND,SEED,ARGO,ROOT boot;
+    class W_10,W_5,W0,W1,W2,W3,W4 wave;
+    class RECON gate;
+    class READY,U done;

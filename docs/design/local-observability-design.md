@@ -28,7 +28,19 @@ dashboards-as-code, and a Prometheus-style alerting chain.
 
 ## 2. Architecture (as-built)
 
-![Local (KIND) architecture](../diagrams/architecture-local.png)
+**Figure 1 — Context diagram.** The three telemetry planes (push + pull), the
+PV-backed stores, the single pane of glass, and the fused CDC path at a glance.
+
+![Local (KIND) architecture — context](../diagrams/architecture-local-context.png)
+
+*Edge colours: green = OTLP push · orange = Prometheus pull · gray = dashboard
+queries / GitOps · firebrick = alerting · purple = CDC · blue = external.*
+
+<details><summary><b>Figure 1b — full node-level detail</b> (click to expand)</summary>
+
+![Local (KIND) architecture — detail](../diagrams/architecture-local.png)
+
+</details>
 
 The whole system runs on a single **Cilium-native KIND cluster**, provisioned
 from zero with one command (`task up`) and thereafter self-healing through
@@ -41,6 +53,12 @@ to an **App-of-ApplicationSets** that manages every other component in
 dependency-ordered sync waves. Cilium provides the CNI, a sidecar-free **L7
 service mesh**, the **Gateway API** ingress (Envoy-based), and **Hubble** for
 eBPF network-flow visibility.
+
+**Figure 1c — Deployment & bootstrap.** Terraform resolves the CNI paradox
+imperatively, then hands off to ArgoCD, which converges the whole platform in
+ordered sync waves (adopting the Terraform-seeded Cilium at wave −10):
+
+![Deployment / bootstrap — Terraform seed → ArgoCD sync waves](../diagrams/architecture-deploy-bootstrap.png)
 
 ### Applications (`ns: minioracle`)
 Three OpenTelemetry-instrumented Python/FastAPI services: `aggregator`,
@@ -86,8 +104,13 @@ in Hubble; and — after the write — a durable **Iceberg row** on MinIO. When
 deviation exceeds 5%, a `PriceDeviationSpike` **alert** fires vmalert →
 Alertmanager → webhook and is itself queryable back in VictoriaLogs.
 
-*(Context + sequence dataflow diagrams are in
-`docs/plans/2026-07-18-minioracle-observability-design.md` §11.)*
+**Figure 2 — Sequence diagram.** How telemetry flows through the system for a
+single oracle round: the request path, the **PUSH** plane (OTLP spans/logs/metrics,
+all carrying `trace_id`), the **PULL** plane (vmagent scrape → remote_write), the
+fused CDC branch, and the operability loop (rule eval → Alertmanager → email, alert
+written back to VictoriaLogs) feeding Grafana's single pane of glass.
+
+![Telemetry sequence — one oracle round](../diagrams/architecture-local-sequence.png)
 
 ---
 

@@ -29,9 +29,11 @@ graph_attr = {
     "splines": "spline", "bgcolor": "white", "dpi": "170",
 }
 node_attr = {"fontsize": "24", "fontname": "Helvetica"}
-# large, bold, dark edge labels so the words on the arrows are legible
-edge_attr = {"fontsize": "30", "fontname": "Helvetica-Bold", "fontcolor": "#111111"}
+edge_attr = {"fontsize": "48", "fontname": "Helvetica-Bold", "fontcolor": "#0b0b0b"}
 cattr = {"fontsize": "28", "fontname": "Helvetica-Bold"}
+# NOTE: diagrams.Edge injects its own fontsize=13, which overrides edge_attr — so the
+# label font MUST be set on each Edge() call. Splat this onto every labelled edge.
+E = {"fontsize": "44", "fontname": "Helvetica-Bold", "fontcolor": "#0b0b0b"}
 
 with Diagram(
     "MiniOracle — Local Observability (context)",
@@ -71,32 +73,32 @@ with Diagram(
         alpaca = Internet("Alpaca API")
 
         # metrics (pull, orange) + logs/traces (push, green)
-        apps >> Edge(label="traces + logs (OTLP)", color="darkgreen", penwidth="3") >> otel
+        apps >> Edge(label="traces + logs (OTLP)", color="darkgreen", penwidth="3", **E) >> otel
         otel >> Edge(color="darkgreen", penwidth="3") >> vl
         otel >> Edge(color="darkgreen", penwidth="3") >> tempo
         otel >> Edge(color="darkgreen", penwidth="3") >> vm
-        vmagent >> Edge(label="scrape /metrics", color="orange", style="dashed", penwidth="3") >> apps
-        vmagent >> Edge(label="remote_write", color="orange", penwidth="3") >> vm
+        vmagent >> Edge(label="scrape /metrics", color="orange", style="dashed", penwidth="3", **E) >> apps
+        vmagent >> Edge(label="remote_write", color="orange", penwidth="3", **E) >> vm
 
         # pane of glass + alerting
-        grafana >> Edge(label="query", color="gray", penwidth="3") >> vm
+        grafana >> Edge(label="query", color="gray", penwidth="3", **E) >> vm
         grafana >> Edge(color="gray", penwidth="3") >> vl
         grafana >> Edge(color="gray", penwidth="3") >> tempo
         alerts >> Edge(color="firebrick", penwidth="3") >> vm
-        alerts >> Edge(label="notify", color="firebrick", penwidth="3") >> am
+        alerts >> Edge(label="notify", color="firebrick", penwidth="3", **E) >> am
 
         # oracle round + fused CDC
-        apps >> Edge(label="live price", color="blue", penwidth="3") >> alpaca
-        apps >> Edge(label="answer", color="purple", penwidth="3") >> pg
-        pg >> Edge(label="CDC", color="purple", penwidth="3") >> kafka
-        kafka >> Edge(label="parquet", color="purple", penwidth="3") >> minio
+        apps >> Edge(label="live price", color="blue", penwidth="3", **E) >> alpaca
+        apps >> Edge(label="answer", color="purple", penwidth="3", **E) >> pg
+        pg >> Edge(label="CDC", color="purple", penwidth="3", **E) >> kafka
+        kafka >> Edge(label="parquet", color="purple", penwidth="3", **E) >> minio
 
         gw >> Edge(color="black", penwidth="3") >> grafana
 
         # ArgoCD control plane — GitOps-manages every namespace (dashed gray)
-        argocd >> Edge(label="GitOps", color="gray", style="dashed", penwidth="2.5") >> apps
+        argocd >> Edge(label="GitOps", color="gray", style="dashed", penwidth="2.5", **E) >> apps
         argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> otel
         argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> grafana
         argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> pg
 
-    user >> Edge(label="HTTPS", color="black", penwidth="3") >> gw
+    user >> Edge(label="HTTPS", color="black", penwidth="3", **E) >> gw

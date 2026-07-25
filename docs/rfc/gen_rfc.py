@@ -16,6 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DIAGRAM_CONTEXT = os.path.join(REPO, "docs/diagrams/architecture-local-context.png")
 DIAGRAM = os.path.join(REPO, "docs/diagrams/architecture-local.png")
+DIAGRAM_SEQ = os.path.join(REPO, "docs/diagrams/architecture-local-sequence.png")
+DIAGRAM_DEPLOY = os.path.join(REPO, "docs/diagrams/architecture-deploy-bootstrap.png")
 OUT = os.path.join(HERE, "RFC-local-observability.docx")
 
 INK   = RGBColor(0x1A, 0x22, 0x38)
@@ -321,6 +323,28 @@ para("The component-level view below shows every service and namespace in detail
 figure(DIAGRAM, 5.4, [
     ("Figure 2 — Full component detail across the minioracle, observability, and datalake "
      "namespaces (same colour legend as Figure 1).", False, True, MUTE),
+])
+para("")
+para("The sequence below traces how telemetry flows through the system for a single "
+     "oracle round — the request path, both ingestion planes, the fused CDC branch, and "
+     "the operability loop that feeds Grafana.")
+# Figure 3 — sequence (dataflow), required by the brief alongside the context diagram
+figure(DIAGRAM_SEQ, 6.8, [
+    ("Figure 3 — Sequence: one oracle round. PUSH plane = OTLP spans/logs/metrics "
+     "(all carry trace_id); PULL plane = vmagent scrape → remote_write; then rule "
+     "evaluation → Alertmanager → email, with the alert written back to VictoriaLogs.",
+     False, True, MUTE),
+])
+para("")
+para("Deployment is reproducible from zero and self-healing thereafter. Terraform "
+     "handles the imperative bootstrap (the CNI paradox: a CNI-less cluster cannot "
+     "schedule ArgoCD), then ArgoCD converges everything in ordered sync waves.")
+# Figure 4 — deployment / bootstrap (sync waves grounded in real annotations)
+figure(DIAGRAM_DEPLOY, 6.8, [
+    ("Figure 4 — Deployment & bootstrap: task up → Terraform seeds the cluster "
+     "(kind → Cilium → ArgoCD → root App-of-ApplicationSets) → ArgoCD reconciles by "
+     "sync-wave (−10 Cilium adopted, −5 Gateway, 0 object store, 1 observability, "
+     "2 ingress, 3 Kafka/Postgres, 4 Connect + apps) → task verify.", False, True, MUTE),
 ])
 
 doc.add_heading("4.2 Platform, CNI, and GitOps", level=2)
