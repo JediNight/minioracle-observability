@@ -41,6 +41,13 @@ resource "grafana_dashboard" "gateway_ingress" {
   config_json = file("${path.module}/dashboards/gateway-ingress.json")
 }
 
+# eBPF network plane: L7 HTTP RED (incl. the 403 policy demo / 503 fault injection),
+# policy drops, and flow verdicts — the network-truth view OTel can't provide.
+resource "grafana_dashboard" "hubble_l7" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/hubble-l7.json")
+}
+
 output "dashboard_url" {
   # provider's .url already includes the Grafana host
   value = grafana_dashboard.platform_network_health.url

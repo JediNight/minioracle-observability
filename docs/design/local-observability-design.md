@@ -131,8 +131,20 @@ Tempo is the pragmatic trace store: cheap object-storage backend and
 trace-to-logs correlation in Grafana via `trace_id`.
 
 **Cilium / Hubble as a second observability plane.** OTel gives *application*
-truth; Hubble's eBPF flow logs give *network* truth — together they answer
-"is it the app or the network?" without hand-instrumenting the network.
+truth; Hubble's eBPF gives *network* truth — together they answer "is it the app
+or the network?" without hand-instrumenting the network. Concretely, the eBPF win
+here is **metrics and flows, not traces**: `vmagent` scrapes Hubble's
+`hubble_http_requests_total` / `hubble_http_request_duration_seconds` for **L7
+HTTP RED per workload with zero app instrumentation**, plus `hubble_drop_total`
+(by reason) and flow verdicts. The *Hubble — eBPF Network & L7 Observability*
+dashboard makes this actionable: it shows the L7 network policy denial as a **403
+at the network layer** and the adapter's injected faults as **503s**, alongside
+`POLICY_DENIED` drops — the exact signals OTel alone cannot surface. Distributed
+traces remain OTel's job (eBPF here does flow-level correlation, not span
+propagation); `exemplars=true` links the Hubble latency histogram back to Tempo.
+This is the payoff that justifies Cilium's extra bootstrap complexity (the CNI
+paradox in §2); without an actionable network plane, a plain CNI + kube-proxy
+would be simpler to operate.
 
 **Dashboards & alerting as code.** Dashboards are provisioned through the
 Terraform `grafana` provider (version-controlled, reviewable). `vmalert` reads
@@ -197,10 +209,14 @@ heartbeats resume, the monitor logs recovery, and the gauge flips back to 0.
 
 **Dashboards** (provisioned as code):
 1. **Platform & Network Health** — Hubble flows/drops, scrape targets up, pod memory.
-2. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.
-3. **Kafka Broker** — controller, under-replicated/offline partitions, throughput.
-4. **Kafka Connect / CDC** — task status, sink/source rates, consumer lag.
-5. **Postgres / CDC Source** — the source side, including replication-slot lag.
+2. **Hubble — eBPF Network & L7 Observability** — the network plane made actionable:
+   L7 HTTP RED per workload (method / status / p50-p95-p99), error ratio, flow
+   verdicts, and drops by reason — surfacing the policy `403` and injected `503`s
+   at the network layer without app instrumentation.
+3. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.
+4. **Kafka Broker** — controller, under-replicated/offline partitions, throughput.
+5. **Kafka Connect / CDC** — task status, sink/source rates, consumer lag.
+6. **Postgres / CDC Source** — the source side, including replication-slot lag.
 
 **Service logs.** All component stdout is shipped by the OTel log-agent DaemonSet
 into VictoriaLogs, queryable in Grafana and correlated to traces by `trace_id`.
