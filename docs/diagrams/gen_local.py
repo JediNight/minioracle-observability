@@ -15,14 +15,14 @@ Icon substitutions (no native diagrams icon for these components):
 """
 from diagrams import Diagram, Cluster, Edge
 from diagrams.onprem.gitops import ArgoCD
-from diagrams.onprem.monitoring import Prometheus, PrometheusOperator, Grafana, Nagios
-from diagrams.onprem.logging import Loki, Fluentbit
-from diagrams.onprem.tracing import Tempo
+from diagrams.onprem.monitoring import Grafana          # real product, correct icon
+from diagrams.onprem.tracing import Tempo               # real product (Grafana Tempo)
 from diagrams.onprem.queue import Kafka
 from diagrams.onprem.database import PostgreSQL
 from diagrams.onprem.network import Envoy, Internet
 from diagrams.onprem.client import Users
-from diagrams.saas.alerting import Opsgenie
+# VictoriaMetrics-family + OTel Collector + Alertmanager have no correct library icon —
+# render them as honest Kubernetes workloads (StatefulSet = PV-backed, Deployment = stateless).
 from diagrams.k8s.compute import Deployment, StatefulSet, DaemonSet, Pod
 from diagrams.generic.storage import Storage
 
@@ -66,17 +66,17 @@ with Diagram(
         # ---------- observability, sub-grouped by stage ----------
         with Cluster("ns: observability", graph_attr=cluster_attr):
             with Cluster("1 · Collection", graph_attr=cluster_attr):
-                otel_gw = Fluentbit("OTel Collector\n(gateway · OTLP)")
+                otel_gw = Deployment("OTel Collector\n(gateway · OTLP)")
                 log_agent = DaemonSet("OTel log agent\n(DaemonSet)")
-                vmagent = PrometheusOperator("vmagent\n(scrape · pull)")
+                vmagent = Deployment("vmagent\n(scrape · pull)")
             with Cluster("2 · Storage (PV-backed)", graph_attr=cluster_attr):
-                vm = Prometheus("VictoriaMetrics\n(metrics)")
-                vlogs = Loki("VictoriaLogs\n(logs)")
+                vm = StatefulSet("VictoriaMetrics\n(metrics)")
+                vlogs = StatefulSet("VictoriaLogs\n(logs)")
                 tempo = Tempo("Tempo\n(traces)")
             with Cluster("3 · Visualize & Alert", graph_attr=cluster_attr):
                 grafana = Grafana("Grafana")
-                vmalert = Nagios("vmalert")
-                alertmgr = Opsgenie("Alertmanager\n→ email")
+                vmalert = Deployment("vmalert")
+                alertmgr = StatefulSet("Alertmanager\n→ email")
 
         # ---------- data pipeline ----------
         with Cluster("ns: datalake  (fused CDC → analytics)", graph_attr=cluster_attr):
@@ -127,8 +127,8 @@ with Diagram(
         # ---------- legend (maps edge colours) ----------
         with Cluster("Legend — data flows", graph_attr=cluster_attr):
             l1 = Deployment("apps")
-            l2 = Fluentbit("collector")
-            l3 = Prometheus("stores")
+            l2 = Deployment("collector")
+            l3 = StatefulSet("stores")
             l4 = PostgreSQL("CDC")
             l1 >> Edge(label="OTLP push", color="darkgreen", penwidth="2") >> l2
             l2 >> Edge(label="scrape / pull", color="orange", style="dashed", penwidth="2") >> l3

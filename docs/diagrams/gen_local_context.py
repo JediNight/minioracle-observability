@@ -9,15 +9,18 @@ architecture-local.png for that).
 Run: uv run --with diagrams python3 docs/diagrams/gen_local_context.py
 """
 from diagrams import Diagram, Cluster, Edge
-from diagrams.onprem.monitoring import Prometheus, PrometheusOperator, Grafana, Nagios
-from diagrams.onprem.logging import Loki, Fluentbit
-from diagrams.onprem.tracing import Tempo
-from diagrams.onprem.queue import Kafka
-from diagrams.onprem.database import PostgreSQL
-from diagrams.onprem.network import Envoy, Internet
+from diagrams.onprem.gitops import ArgoCD
+from diagrams.onprem.monitoring import Grafana                 # real product, correct icon
+from diagrams.onprem.tracing import Tempo                      # real product (Grafana Tempo)
+from diagrams.onprem.queue import Kafka                        # real (Strimzi runs Kafka)
+from diagrams.onprem.database import PostgreSQL                # real
+from diagrams.onprem.network import Envoy, Internet            # Cilium GW is Envoy-based; Alpaca=external
 from diagrams.onprem.client import Users
-from diagrams.saas.alerting import Opsgenie
+# VictoriaMetrics-family + OTel Collector + Alertmanager have no correct icon in the
+# library — show them as honest Kubernetes workloads (StatefulSet = PV-backed store,
+# Deployment = stateless) instead of a misleading rival vendor's logo.
 from diagrams.k8s.group import NS
+from diagrams.k8s.compute import Deployment, StatefulSet
 from diagrams.generic.storage import Storage
 
 graph_attr = {
@@ -25,9 +28,10 @@ graph_attr = {
     "pad": "0.9", "nodesep": "0.9", "ranksep": "1.7",
     "splines": "spline", "bgcolor": "white", "dpi": "170",
 }
-node_attr = {"fontsize": "22", "fontname": "Helvetica"}
-edge_attr = {"fontsize": "20", "fontname": "Helvetica-Bold"}
-cattr = {"fontsize": "26", "fontname": "Helvetica-Bold"}
+node_attr = {"fontsize": "24", "fontname": "Helvetica"}
+# large, bold, dark edge labels so the words on the arrows are legible
+edge_attr = {"fontsize": "30", "fontname": "Helvetica-Bold", "fontcolor": "#111111"}
+cattr = {"fontsize": "28", "fontname": "Helvetica-Bold"}
 
 with Diagram(
     "MiniOracle — Local Observability (context)",
@@ -40,23 +44,24 @@ with Diagram(
 
     with Cluster("KIND cluster · Cilium CNI + Hubble · ArgoCD GitOps", graph_attr=cattr):
         gw = Envoy("Cilium\nGateway")
+        argocd = ArgoCD("ArgoCD\n(App-of-ApplicationSets)")
 
         with Cluster("Applications  (MiniOracle)", graph_attr=cattr):
             apps = NS("aggregator ·\noracle-node ×3 ·\ndata-feed-adapter")
 
         with Cluster("Collection", graph_attr=cattr):
-            otel = Fluentbit("OTel Collector\n(OTLP push)")
-            vmagent = PrometheusOperator("vmagent\n(Prometheus pull)")
+            otel = Deployment("OTel Collector\n(OTLP push)")
+            vmagent = Deployment("vmagent\n(Prometheus pull)")
 
         with Cluster("Storage  (PV-backed)", graph_attr=cattr):
-            vm = Prometheus("VictoriaMetrics\nmetrics")
-            vl = Loki("VictoriaLogs\nlogs")
+            vm = StatefulSet("VictoriaMetrics\nmetrics")
+            vl = StatefulSet("VictoriaLogs\nlogs")
             tempo = Tempo("Tempo\ntraces")
 
         with Cluster("Visualize & Alert", graph_attr=cattr):
             grafana = Grafana("Grafana")
-            alerts = Nagios("vmalert")
-            am = Opsgenie("Alertmanager\n→ email")
+            alerts = Deployment("vmalert")
+            am = StatefulSet("Alertmanager\n→ email")
 
         with Cluster("Data pipeline  (bonus)", graph_attr=cattr):
             pg = PostgreSQL("Postgres")
@@ -87,5 +92,11 @@ with Diagram(
         kafka >> Edge(label="parquet", color="purple", penwidth="3") >> minio
 
         gw >> Edge(color="black", penwidth="3") >> grafana
+
+        # ArgoCD control plane — GitOps-manages every namespace (dashed gray)
+        argocd >> Edge(label="GitOps", color="gray", style="dashed", penwidth="2.5") >> apps
+        argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> otel
+        argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> grafana
+        argocd >> Edge(color="gray", style="dashed", penwidth="2.5") >> pg
 
     user >> Edge(label="HTTPS", color="black", penwidth="3") >> gw
