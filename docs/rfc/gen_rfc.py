@@ -168,13 +168,13 @@ doc.add_heading("Abstract", level=1)
 rich([
     ("This RFC proposes a ", False, False, None),
     ("complete, self-contained observability pipeline", True, False, None),
-    (" — metrics, logs, and traces — that runs entirely on a developer's local "
-     "machine on Kubernetes. It is deliberately ", False, False, None),
+    (" (metrics, logs, and traces) that runs entirely on a developer's local "
+     "machine on Kubernetes. It is ", False, False, None),
     ("VictoriaMetrics-forward", True, False, ACCENT),
     (": VictoriaMetrics, VictoriaLogs, and Grafana Tempo replace a Prometheus-centred "
-     "Grafana stack while preserving the interfaces teams already depend on — the "
+     "Grafana stack while preserving the interfaces teams already depend on: the "
      "Prometheus scrape model, PromQL, remote-write, and dashboards-as-code. A working "
-     "proof-of-concept exists and is reproducible from a single command; this document "
+     "proof-of-concept is reproducible from a single command; this document "
      "describes its design, the decisions behind it, and how we would adopt it.", False, False, None),
 ])
 rich([
@@ -188,33 +188,20 @@ rich([
 # 1. MOTIVATION
 # ===========================================================================
 doc.add_heading("1. Motivation", level=1)
-para("Engineers need a trustworthy way to develop and validate observability locally — "
-     "to instrument a service, see its telemetry end-to-end, and exercise alerting — "
-     "without depending on a shared staging backend or a cloud bill. Today that loop is "
-     "either missing or approximated with a partial stack that behaves differently from "
-     "production.")
+para("Engineers need a trustworthy way to develop and validate observability locally: "
+     "instrument a service, watch its telemetry end-to-end, and exercise alerting, without "
+     "depending on a shared staging backend or a cloud bill. Today that loop is either "
+     "missing or approximated with a partial stack that behaves differently from production.")
 rich([
     ("Separately, we are evaluating a migration off our Prometheus-centred Grafana stack. "
      "The pain is rarely Prometheus alone; it is the ", False, False, None),
     ("operational sprawl and footprint", True, False, None),
-    (" — memory pressure, and the Thanos/Cortex machinery needed to scale and retain data. "
+    (": memory pressure, and the Thanos/Cortex machinery needed to scale and retain data. "
      "VictoriaMetrics keeps the Prometheus interface (scrape, PromQL via MetricsQL, "
      "remote-write) at a fraction of the footprint, with a clustered mode that scales "
      "ingest, storage, and query independently. A local reference stack lets teams try the "
      "target tools with zero migration risk.", False, False, None),
 ])
-rich([("Quantified impact (estimates — replace bracketed values with our measured numbers): ",
-       True, True, MUTE)], after=2)
-for s in [
-    "Footprint: VictoriaMetrics reports roughly 7–10× lower RAM and ~0.4 bytes/sample on disk "
-    "versus Prometheus for comparable workloads (vendor benchmarks). Against our current "
-    "~[X] GB Prometheus memory / ~[Y] TB retained, that is a material infra saving to validate.",
-    "Operational surface: the status quo runs [N] moving parts (Prometheus + Thanos/Cortex "
-    "components + Loki + …); the target consolidates to a single-vendor operational model.",
-    "Local dev gap: engineers currently [have no / share a] backend to validate instrumentation "
-    "locally, adding ~[Z] hours/week of round-trips through staging — this platform removes them.",
-]:
-    bullet([(s, False, False, None)])
 
 # ===========================================================================
 # 2. GOALS / NON-GOALS
@@ -352,10 +339,19 @@ rich([("Cilium", True, False, None),
       (" provides the CNI, a sidecar-free L7 service mesh, the Gateway API ingress "
        "(Envoy-based), and Hubble for eBPF network-flow visibility. ", False, False, None),
       ("ArgoCD", True, False, None),
-      (" reconciles all workloads from Git; drift is reverted automatically. A notable "
-       "detail is the CNI bootstrap sequence: a CNI-less cluster cannot schedule ArgoCD, so "
-       "Cilium is seeded imperatively first, after which ArgoCD adopts and manages it as an "
-       "early sync-wave — a clean, reproducible bootstrap.", False, False, None)])
+      (" reconciles all workloads from Git; drift is reverted automatically. The CNI "
+       "bootstrap sequence is the one imperative step: a CNI-less cluster cannot schedule "
+       "ArgoCD, so Cilium is seeded first, after which ArgoCD adopts and manages it as an "
+       "early sync-wave.", False, False, None)])
+rich([("What eBPF buys here is a network plane, not traces. ", True, False, None),
+      ("vmagent scrapes Hubble's L7 HTTP metrics (hubble_http_requests_total and the "
+       "request-duration histogram) for RED per workload with no app instrumentation, plus "
+       "hubble_drop_total by reason and flow verdicts. A dedicated Hubble dashboard shows the "
+       "L7 NetworkPolicy denial as a 403 and the adapter's injected faults as 503s at the "
+       "network layer, which OTel alone cannot see. Distributed traces stay with OTel; "
+       "exemplars link the Hubble latency histogram back to Tempo. This payoff is what "
+       "justifies Cilium's extra bootstrap step; without an actionable network plane, a plain "
+       "CNI with kube-proxy would be simpler to operate.", False, False, None)])
 
 doc.add_heading("4.3 The three telemetry pipelines", level=2)
 rich([("Metrics — ", True, False, ACCENT),
@@ -442,6 +438,8 @@ table(
 doc.add_heading("6.3 Dashboards (provisioned as code)", level=2)
 for d in [
     "Platform & Network Health — Hubble flows/drops, scrape targets up, pod memory.",
+    "Hubble — eBPF Network & L7 — L7 HTTP RED per workload, error ratio, drops by reason, and "
+    "flow verdicts; surfaces the policy 403 and injected 503s at the network layer.",
     "Gateway Ingress — request rate/latency/status by backend, plus Hubble L7 HTTP.",
     "Kafka Broker — controller, under-replicated/offline partitions, throughput.",
     "Kafka Connect / CDC — task status, sink/source rates, consumer lag.",
@@ -580,19 +578,6 @@ for s in [
     "The standard dashboards and alert rules exist as a shared, version-controlled library.",
 ]:
     bullet(s)
-doc.add_heading("12.1 Measurable outcomes (fill targets with our numbers)", level=2)
-table(
-    ["Metric", "Baseline", "Target", "Measurement"],
-    [
-        ["Time for a new engineer to a running trace→metrics→logs loop", "[current]", "< 30 min", "Onboarding stopwatch during pilot"],
-        ["Local telemetry validation without shared staging", "0%", "100% of pilot flows", "Pilot team survey / task audit"],
-        ["Metrics-tier memory footprint vs. current Prometheus", "[X] GB", "≥ 50% lower (validate vs. vendor 7–10×)", "kubectl top / node exporter on comparable load"],
-        ["Alert-chain correctness (rule→notify→dead-man's-switch)", "n/a", "100% pass", "task verify + DMS drill"],
-        ["Teams adopting the shared dashboard/alert library", "0", "[N] pilot teams", "Repo usage / PR adoption"],
-    ],
-    widths=[3.0, 1.0, 1.5, 1.5],
-)
-
 # ===========================================================================
 # 13. OPEN QUESTIONS
 # ===========================================================================
