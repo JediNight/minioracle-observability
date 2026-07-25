@@ -236,10 +236,10 @@ table(
         ["FR-1", "Run on a local Kubernetes environment", "KIND cluster, Terraform-provisioned, ArgoCD-managed (GitOps)."],
         ["FR-2", "Receive telemetry via OTLP", "OpenTelemetry Collector gateway: OTLP gRPC/HTTP front door."],
         ["FR-3", "Support Prometheus-style metrics scraping (pull)", "vmagent service-discovers and scrapes /metrics, remote-writes to VM."],
-        ["FR-4", "Provide three independent pipelines (metrics, logs, traces)", "Distinct pipelines with both push and pull ingestion (§4.3)."],
+        ["FR-4", "Provide three independent pipelines (metrics, logs, traces)", "Distinct pipelines with both push and pull ingestion (§4.1)."],
         ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 6 dashboards, email + dead-man's-switch (§5)."],
         ["FR-6", "Provide context + sequence dataflow diagrams", "Architecture diagram (§4.1); context/sequence in the reference-impl design doc."],
-        ["FR-7", "SHOULD ship a working proof-of-concept", "Full working stack + a fused CDC analytics path (§4.5–4.6)."],
+        ["FR-7", "SHOULD ship a working proof-of-concept", "Full working stack + a fused CDC analytics path (§4.4–4.5)."],
     ],
     widths=[0.7, 2.9, 3.0],
 )
@@ -291,6 +291,23 @@ table(
     ],
     widths=[1.6, 2.0, 3.0],
 )
+para("The stack runs three independent telemetry pipelines — one each for metrics, logs, and "
+     "traces — and accepts both OTLP push and Prometheus-style pull:")
+rich([("Metrics — ", True, False, ACCENT),
+      ("pull is primary. vmagent service-discovers and scrapes /metrics from the apps, Kafka, "
+       "and Postgres, then remote-writes to VictoriaMetrics — the drop-in Prometheus replacement. "
+       "App OTLP metrics via the Collector are also accepted (push).", False, False, None)])
+rich([("Logs — ", True, False, TEAL),
+      ("apps emit OTLP logs and an OTel log-agent DaemonSet tails every pod's stdout; both flow "
+       "through the Collector gateway into VictoriaLogs. Each line carries the trace_id for "
+       "correlation.", False, False, None)])
+rich([("Traces — ", True, False, RGBColor(0x6B,0x3F,0xA0)),
+      ("apps emit OTLP spans through the Collector into Tempo. Grafana links a span to its logs "
+       "on trace_id, giving one-click trace→logs pivoting.", False, False, None)])
+rich([("Why both push and pull: ", True, False, None),
+      ("pull gives central control of cardinality, relabeling, and target discovery — exactly "
+       "what a Prometheus shop already operates — while push suits event streams (traces, logs). "
+       "Supporting both means existing instrumentation fits without a rewrite.", False, False, None)])
 def figure(path, width_in, caption):
     try:
         doc.add_picture(path, width=Inches(width_in))
@@ -374,31 +391,14 @@ rich([("What eBPF buys here is a network plane, not traces. ", True, False, None
        "justifies Cilium's extra bootstrap step; without an actionable network plane, a plain "
        "CNI with kube-proxy would be simpler to operate.", False, False, None)])
 
-doc.add_heading("4.3 The three telemetry pipelines", level=2)
-rich([("Metrics — ", True, False, ACCENT),
-      ("pull is primary. vmagent service-discovers and scrapes /metrics from the apps, Kafka, "
-       "and Postgres, then remote-writes to VictoriaMetrics — the drop-in Prometheus replacement. "
-       "App OTLP metrics via the Collector are also accepted (push).", False, False, None)])
-rich([("Logs — ", True, False, TEAL),
-      ("apps emit OTLP logs and an OTel log-agent DaemonSet tails every pod's stdout; both flow "
-       "through the Collector gateway into VictoriaLogs. Each line carries the trace_id for "
-       "correlation.", False, False, None)])
-rich([("Traces — ", True, False, RGBColor(0x6B,0x3F,0xA0)),
-      ("apps emit OTLP spans through the Collector into Tempo. Grafana links a span to its logs "
-       "on trace_id, giving one-click trace→logs pivoting.", False, False, None)])
-rich([("Why both push and pull: ", True, False, None),
-      ("pull gives central control of cardinality, relabeling, and target discovery — exactly "
-       "what a Prometheus shop already operates — while push suits event streams (traces, logs). "
-       "Supporting both means existing instrumentation fits without a rewrite.", False, False, None)])
-
-doc.add_heading("4.4 Data persistence", level=2)
+doc.add_heading("4.3 Data persistence", level=2)
 para("Every stateful store is PersistentVolume-backed via local-path-provisioner: "
      "VictoriaMetrics, VictoriaLogs, Tempo, Alertmanager, MinIO, and Postgres. Telemetry "
      "history survives pod restarts; a script (proof-persistence.sh) demonstrates this by "
      "deleting the VictoriaMetrics pod and confirming historical data is intact after it "
      "restarts.")
 
-doc.add_heading("4.5 Sample workload — MiniOracle", level=2)
+doc.add_heading("4.4 Sample workload — MiniOracle", level=2)
 rich([("To generate realistic, always-busy telemetry we run ", False, False, None),
       ("MiniOracle", True, False, None),
       (", a toy decentralized oracle network. An aggregator fans a price request out to three "
@@ -411,7 +411,7 @@ rich([("To generate realistic, always-busy telemetry we run ", False, False, Non
        "analytics row. When deviation exceeds a threshold, an alert fires through the whole chain.",
        False, False, None)])
 
-doc.add_heading("4.6 Data pipeline (bonus: fused CDC path)", level=2)
+doc.add_heading("4.5 Data pipeline (bonus: fused CDC path)", level=2)
 para("Each oracle answer is written to Postgres; Debezium (in Kafka Connect) captures the change "
      "and publishes to Kafka; an Iceberg sink writes parquet rows to MinIO (S3-compatible), "
      "catalogued by an Iceberg REST catalog. This turns operational events into queryable "
