@@ -31,15 +31,15 @@ graph_attr = {
     "fontname": "Helvetica-Bold",
     "labelloc": "t",
     "pad": "0.8",
-    "nodesep": "0.65",
-    "ranksep": "1.25",
+    "nodesep": "0.8",
+    "ranksep": "1.45",
     "splines": "spline",
     "bgcolor": "white",
-    "dpi": "170",          # crisp when embedded / zoomed
+    "dpi": "220",          # higher DPI so node labels stay crisp when scaled to fit
 }
-node_attr = {"fontsize": "18", "fontname": "Helvetica"}
+node_attr = {"fontsize": "26", "fontname": "Helvetica-Bold"}
 edge_attr = {"fontsize": "26", "fontname": "Helvetica-Bold", "fontcolor": "#0b0b0b"}
-cluster_attr = {"fontsize": "22", "fontname": "Helvetica-Bold"}
+cluster_attr = {"fontsize": "32", "fontname": "Helvetica-Bold"}
 # diagrams.Edge injects its own fontsize=13 per-edge, overriding edge_attr above — so
 # raise the class default once here to make every edge label legible.
 Edge._default_edge_attrs = {"fontcolor": "#0b0b0b", "fontname": "Helvetica-Bold", "fontsize": "28"}
