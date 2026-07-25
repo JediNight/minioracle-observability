@@ -158,7 +158,7 @@ table(
         ["Author", "Tokio Fawibe"],
         ["Created", "2026-07-24"],
         ["Reviewers", "Platform, SRE, Application teams"],
-        ["Reference impl", "minioracle-observability (working proof-of-concept, runs via `task up`)"],
+        ["Repository", "github.com/JediNight/minioracle-observability (working proof-of-concept, runs via `task up`)"],
     ],
     widths=[1.6, 5.0],
 )

@@ -5,6 +5,7 @@
 **entirely on a local machine**, per the project brief.
 **Framing:** built VictoriaMetrics-forward, for a team evaluating a move off the
 Prometheus-centred Grafana stack.
+**Repository:** https://github.com/JediNight/minioracle-observability (runs via `task up`)
 
 ---
 
