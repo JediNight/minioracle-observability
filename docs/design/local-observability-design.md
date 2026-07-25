@@ -168,7 +168,7 @@ reports sync/health per application; `task verify` asserts all five planes plus
 the CDC path; `proof-persistence.sh` proves PV-backed history survives a pod
 restart.
 
-**Alert rules** (`vmalert`, group `minioracle`):
+**Alert rules** (`vmalert`, groups `minioracle` + `availability`):
 
 | Alert | Expression (summary) | Severity |
 |---|---|---|
@@ -176,6 +176,15 @@ restart.
 | `TooFewNodes` | `min(oracle_nodes_responded) < 2` | warning |
 | `PriceDeviationSpike` | `max(oracle_round_deviation_pct) > 5` | warning |
 | `AdapterErrorRateHigh` | adapter fetch error ratio `> 0.2` over 2m | warning |
+| `AppDown` | `up{namespace="minioracle"} == 0` for 2m | critical |
+| `OracleMetricsAbsent` | `absent(oracle_feed_staleness_seconds)` for 2m | critical |
+| `TargetDown` | `up{namespace=~"minioracle\|observability\|datalake"} == 0` for 5m | warning |
+
+The **`availability`** group is the floor beneath the domain rules: the domain
+rules assume the apps are up and exporting, so `up == 0` (target down) and
+`absent(...)` (series vanished) catch the case where they are not — including the
+blind spot where a crashed aggregator's metrics disappear and a `max()`/ratio rule
+can no longer fire (a no-data result never alerts).
 
 **Email notifications (Mailpit).** Alertmanager's `global.smtp_smarthost` points at
 **Mailpit** (`axllent/mailpit`, ns `observability`), a local SMTP catcher + web UI

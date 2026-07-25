@@ -62,3 +62,32 @@ server:
                 severity: warning
               annotations:
                 summary: "Adapter fetch error rate > 20%"
+        # Availability / uptime. The domain rules above assume the apps are up and
+        # exporting; these catch the case where they are not — including the blind
+        # spot where a crashed pod's metrics vanish and a max()/ratio rule can no
+        # longer fire (a no-data result never alerts).
+        - name: availability
+          rules:
+            - alert: AppDown
+              expr: up{namespace="minioracle"} == 0
+              for: 2m
+              labels:
+                severity: critical
+              annotations:
+                summary: "MiniOracle app target {{ $labels.pod }} is DOWN (scrape unreachable > 2m)"
+            - alert: OracleMetricsAbsent
+              # Guards the FeedStale blind spot: if the aggregator is gone, this
+              # series disappears and FeedStale can no longer evaluate.
+              expr: absent(oracle_feed_staleness_seconds)
+              for: 2m
+              labels:
+                severity: critical
+              annotations:
+                summary: "aggregator is not exporting oracle metrics — likely down (FeedStale cannot fire without this series)"
+            - alert: TargetDown
+              expr: up{namespace=~"minioracle|observability|datalake"} == 0
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Scrape target DOWN: job={{ $labels.job }} pod={{ $labels.pod }} ns={{ $labels.namespace }}"

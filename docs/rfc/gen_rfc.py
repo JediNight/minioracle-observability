@@ -458,18 +458,32 @@ table(
         ["AdapterErrorRateHigh", "fetch error ratio > 0.2 over 2m",
          "Errors golden signal (RED) on the upstream dependency. Rising adapter errors predict "
          "staleness, so this catches the cause before FeedStale becomes the symptom.", "warning"],
+        ["AppDown", "up{ns=minioracle} == 0 for 2m",
+         "Availability floor — a scraped app pod is unreachable or crash-looping. The most basic "
+         "'is it running?' signal, and user-facing (no aggregator, no answers).", "critical"],
+        ["OracleMetricsAbsent", "absent(oracle_feed_staleness_seconds) for 2m",
+         "Guards the FeedStale blind spot: if the aggregator dies, its metrics vanish and a "
+         "max()/ratio rule can no longer fire — absent() catches exactly that.", "critical"],
+        ["TargetDown", "up{ns in app/obs/datalake} == 0 for 5m",
+         "Any workload scrape target down (Kafka, Postgres, a store). A warning: a leading "
+         "indicator that is not always directly user-facing.", "warning"],
         ["Watchdog", "always firing — vector(1)",
          "Meta-monitoring heartbeat. Its presence proves rule-eval to Alertmanager works; its "
          "absence is what the dead-man's-switch detects (4.4).", "meta"],
     ],
     widths=[1.3, 1.5, 3.1, 0.8],
 )
+para("The availability rules are the floor beneath the domain rules. The domain rules assume the "
+     "apps are up and exporting; up == 0 and absent(...) catch when they are not — including the "
+     "blind spot where a crashed aggregator's series disappear, so a max()/ratio rule silently "
+     "stops evaluating (a no-data result never fires).")
 para("Two rules keep the set trustworthy. Every alert has a hold-down window (vmalert's for:, "
-     "30s to 2m) so a single scrape blip cannot page — the condition has to persist. Severity is "
-     "tiered by user impact: FeedStale is critical because the product is broken, while the "
-     "leading indicators (quorum, deviation, upstream errors) are warnings that buy time to act. "
-     "Latency and traffic are deliberately left on dashboards, not pages: they are diagnostic, "
-     "not independently actionable, and paging on them is a classic source of alert fatigue.")
+     "2m to 5m for availability) so a single scrape blip cannot page — the condition has to "
+     "persist. Severity is tiered by user impact: FeedStale and AppDown are critical because the "
+     "product is broken, while the leading indicators (quorum, deviation, upstream errors, other "
+     "targets) are warnings that buy time to act. Latency and traffic are deliberately left on "
+     "dashboards, not pages: they are diagnostic, not independently actionable, and paging on "
+     "them is a classic source of alert fatigue.")
 doc.add_heading("4.3 Dashboards (provisioned as code)", level=2)
 for d in [
     "Platform & Network Health — Hubble flows/drops, scrape targets up, pod memory.",
