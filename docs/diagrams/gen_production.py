@@ -31,6 +31,7 @@ from diagrams.k8s.compute import Deployment, StatefulSet, DaemonSet
 
 graph_attr = {
     "fontsize": "22",
+    "dpi": "200",
     "labelloc": "t",
     "pad": "0.6",
     "nodesep": "0.5",

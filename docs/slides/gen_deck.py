@@ -13,6 +13,7 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DIAGRAM = os.path.join(REPO, "docs/diagrams/architecture-local.png")
+DIAGRAM_CONTEXT = os.path.join(REPO, "docs/diagrams/architecture-local-context.png")
 OUT = os.path.join(HERE, "minioracle-local-observability.pptx")
 
 # ---- palette ---------------------------------------------------------------
@@ -215,29 +216,33 @@ txt(s, Inches(0.8), Inches(4.55), Inches(11.7), Inches(2.4),
 # ===========================================================================
 s = prs.slides.add_slide(BLANK); bg(s, PAPER)
 header(s, "ARCHITECTURE", "One Cilium-native KIND cluster", 4)
-# diagram is portrait 1902x2481 -> place left, scaled to fit height
-img_h = Inches(5.7)
-img_w = Emu(int(img_h * (1902/2481)))
-s.shapes.add_picture(DIAGRAM, Inches(0.55), Inches(1.45), height=img_h)
-lx = Inches(0.55) + img_w + Inches(0.35)
-lw = SW - lx - Inches(0.5)
-txt(s, lx, Inches(1.5), lw, Inches(5.8),
-    [[("Three namespaces, GitOps-managed", 15, INK, True, False)],
+# landscape context diagram (aspect ~1.21): place large on the left, callouts right
+img_h = Inches(5.35)
+img_w = Emu(int(img_h * 1.21))
+s.shapes.add_picture(DIAGRAM_CONTEXT, Inches(0.5), Inches(1.55), height=img_h)
+txt(s, Inches(0.5), Inches(6.95), img_w, Inches(0.45),
+    [[("Green = OTLP push · orange = Prometheus pull · gray = dashboards · "
+       "firebrick = alerting · purple = CDC → MinIO", 9.5, MUTE, False, True)]])
+lx = Inches(0.5) + img_w + Inches(0.3)
+lw = SW - lx - Inches(0.45)
+txt(s, lx, Inches(1.6), lw, Inches(5.6),
+    [[("Three namespaces, GitOps-managed", 14, INK, True, False)],
      bullet("minioracle —", bold_lead=""),
-     bullet("the 3 oracle apps (oracle-node is a StatefulSet with stable per-pod identity)", sub=True),
+     bullet("3 oracle apps (oracle-node a StatefulSet w/ stable identity)", sub=True),
      bullet("observability —", bold_lead=""),
-     bullet("OTel Collector + log DaemonSet + vmagent; VictoriaMetrics, VictoriaLogs, "
-            "Tempo (all PV-backed); Grafana, vmalert, Alertmanager, Mailpit", sub=True),
+     bullet("OTel Collector + log DaemonSet + vmagent; VM, VictoriaLogs, "
+            "Tempo (PV-backed); Grafana, vmalert, Alertmanager, Mailpit", sub=True),
      bullet("datalake —", bold_lead=""),
-     bullet("Postgres → Debezium/Kafka → Iceberg → MinIO (the fused CDC path)", sub=True),
-     [("", 6, INK, False, False)],
-     [("Platform / CNI", 15, INK, True, False)],
-     bullet("Cilium —", bold_lead=""),
-     bullet("CNI, sidecar-free L7 mesh, Gateway API ingress, Hubble eBPF flow visibility", sub=True),
-     bullet("Terraform seeds Cilium → installs ArgoCD → App-of-ApplicationSets manages "
-            "everything in dependency-ordered sync waves", ),
+     bullet("Postgres → Debezium/Kafka → Iceberg → MinIO", sub=True),
+     [("", 5, INK, False, False)],
+     [("Platform / CNI", 14, INK, True, False)],
+     bullet("Cilium — CNI, sidecar-free L7 mesh, Gateway API, Hubble", sub=True),
+     bullet("Terraform seeds Cilium → ArgoCD → App-of-ApplicationSets", sub=True),
+     [("", 5, INK, False, False)],
+     [("Full component-level detail:", 11, MUTE, True, True)],
+     [("docs/diagrams/architecture-local.png", 10, ACCENT2, False, False)],
      ],
-    space_after=4)
+    space_after=3)
 
 # ===========================================================================
 # 5 — THREE PIPELINES

@@ -60,6 +60,7 @@ from diagrams.aws.storage import S3
 
 graph_attr = {
     "fontsize": "24",
+    "dpi": "200",
     "labelloc": "t",
     "pad": "0.7",
     "nodesep": "0.45",

@@ -3,20 +3,15 @@
 
 Run: uv run --with diagrams python3 docs/diagrams/gen_local.py
 
-Icon substitutions (no native diagrams icon exists for these components):
-  - Cilium CNI/Hubble : shown in cluster labels; Cilium Gateway -> Envoy (it is Envoy-based)
-  - VictoriaMetrics    : onprem.monitoring.Prometheus (metrics TSDB)
-  - vmagent            : onprem.monitoring.PrometheusOperator (Prometheus-family scraper)
-  - vmalert            : onprem.monitoring.Nagios (rule/alert engine)
-  - Alertmanager       : saas.alerting.Opsgenie (alert routing)
-  - VictoriaLogs       : onprem.logging.Loki (log store)
-  - Tempo              : onprem.tracing.Tempo (native)
-  - OTel Collector     : onprem.logging.Fluentbit (telemetry collector)
-  - OTel log agent     : k8s.compute.DaemonSet
-  - Kafka Connect      : k8s.compute.Deployment
-  - MinIO              : generic.storage.Storage (S3-compatible)
-  - Iceberg REST       : k8s.compute.Pod
-  - Alpaca API         : onprem.network.Internet (external)
+Legibility choices: high DPI + large fonts so it stays crisp when embedded; the
+observability namespace is sub-grouped into Collection -> Storage -> Visualize/Alert
+so the pipeline reads left-to-right; a colour legend maps each edge type.
+
+Icon substitutions (no native diagrams icon for these components):
+  VictoriaMetrics->Prometheus, vmagent->PrometheusOperator, vmalert->Nagios,
+  Alertmanager->Opsgenie, VictoriaLogs->Loki, Tempo->native, OTel Collector->Fluentbit,
+  OTel log agent->DaemonSet, Kafka Connect->Deployment, MinIO->generic Storage,
+  Iceberg REST->Pod, Cilium Gateway->Envoy (Envoy-based), Alpaca->Internet.
 """
 from diagrams import Diagram, Cluster, Edge
 from diagrams.onprem.gitops import ArgoCD
@@ -32,89 +27,114 @@ from diagrams.k8s.compute import Deployment, StatefulSet, DaemonSet, Pod
 from diagrams.generic.storage import Storage
 
 graph_attr = {
-    "fontsize": "22",
+    "fontsize": "34",
+    "fontname": "Helvetica-Bold",
     "labelloc": "t",
-    "pad": "0.6",
-    "nodesep": "0.55",
-    "ranksep": "0.85",
-    "splines": "ortho",
+    "pad": "0.8",
+    "nodesep": "0.65",
+    "ranksep": "1.25",
+    "splines": "spline",
     "bgcolor": "white",
+    "dpi": "170",          # crisp when embedded / zoomed
 }
+node_attr = {"fontsize": "18", "fontname": "Helvetica"}
+edge_attr = {"fontsize": "17", "fontname": "Helvetica-Bold"}
+cluster_attr = {"fontsize": "22", "fontname": "Helvetica-Bold"}
 
 with Diagram(
-    "MiniOracle Observability - Local (KIND)",
+    "MiniOracle Observability — Local (KIND)",
     filename="docs/diagrams/architecture-local",
     show=False,
     direction="LR",
     graph_attr=graph_attr,
+    node_attr=node_attr,
+    edge_attr=edge_attr,
     outformat="png",
 ):
     user = Users("User / Browser")
-    alpaca = Internet("Alpaca Crypto API\n(external)")
+    alpaca = Internet("Alpaca Crypto API\n(external market data)")
 
-    with Cluster("KIND cluster - Cilium CNI + Hubble + ArgoCD (GitOps)"):
-        argocd = ArgoCD("ArgoCD\n(App-of-ApplicationSets)")
-        gw = Envoy("Cilium Gateway\n(ingress, L7)")
+    with Cluster("KIND cluster  —  Cilium CNI + Hubble  ·  ArgoCD GitOps", graph_attr=cluster_attr):
+        gw = Envoy("Cilium Gateway\n(L7 ingress)")
 
-        with Cluster("ns: minioracle"):
-            aggregator = Deployment("aggregator")
-            oracle_nodes = StatefulSet("oracle-node x3\n(StatefulSet)")
+        # ---------- applications ----------
+        with Cluster("ns: minioracle  (the workload / telemetry source)", graph_attr=cluster_attr):
+            aggregator = Deployment("aggregator\n(OCR leader)")
+            oracle_nodes = StatefulSet("oracle-node ×3\n(StatefulSet)")
             adapter = Deployment("data-feed-adapter")
 
-        with Cluster("ns: observability"):
-            otel_gw = Fluentbit("OTel Collector\n(gateway, OTLP)")
-            log_agent = DaemonSet("OTel log agent\n(DaemonSet)")
-            vmagent = PrometheusOperator("vmagent\n(scrape / pull)")
-            vm = Prometheus("VictoriaMetrics")
-            vlogs = Loki("VictoriaLogs")
-            tempo = Tempo("Tempo\n(traces)")
-            vmalert = Nagios("vmalert")
-            alertmgr = Opsgenie("Alertmanager")
-            grafana = Grafana("Grafana")
+        # ---------- observability, sub-grouped by stage ----------
+        with Cluster("ns: observability", graph_attr=cluster_attr):
+            with Cluster("1 · Collection", graph_attr=cluster_attr):
+                otel_gw = Fluentbit("OTel Collector\n(gateway · OTLP)")
+                log_agent = DaemonSet("OTel log agent\n(DaemonSet)")
+                vmagent = PrometheusOperator("vmagent\n(scrape · pull)")
+            with Cluster("2 · Storage (PV-backed)", graph_attr=cluster_attr):
+                vm = Prometheus("VictoriaMetrics\n(metrics)")
+                vlogs = Loki("VictoriaLogs\n(logs)")
+                tempo = Tempo("Tempo\n(traces)")
+            with Cluster("3 · Visualize & Alert", graph_attr=cluster_attr):
+                grafana = Grafana("Grafana")
+                vmalert = Nagios("vmalert")
+                alertmgr = Opsgenie("Alertmanager\n→ email")
 
-        with Cluster("ns: datalake"):
+        # ---------- data pipeline ----------
+        with Cluster("ns: datalake  (fused CDC → analytics)", graph_attr=cluster_attr):
             postgres = PostgreSQL("Postgres")
             connect = Deployment("Kafka Connect\n(Debezium + Iceberg sink)")
-            kafka = Kafka("Kafka\n(Strimzi)")
+            kafka = Kafka("Kafka (Strimzi)")
             minio = Storage("MinIO\n(S3-compatible)")
             iceberg = Pod("Iceberg REST\ncatalog")
 
-        # --- application telemetry (OTLP push) ---
-        apps = [aggregator, oracle_nodes, adapter]
-        for a in apps:
-            a >> Edge(label="OTLP", color="darkgreen") >> otel_gw
-        log_agent >> Edge(label="OTLP", color="darkgreen") >> otel_gw
-        otel_gw >> Edge(color="darkgreen") >> vm
-        otel_gw >> Edge(color="darkgreen") >> vlogs
-        otel_gw >> Edge(color="darkgreen") >> tempo
+        # ===== edges =====
+        # OTLP push (green)
+        for a in (aggregator, oracle_nodes, adapter):
+            a >> Edge(label="OTLP", color="darkgreen", penwidth="2") >> otel_gw
+        log_agent >> Edge(label="stdout logs", color="darkgreen", penwidth="2") >> otel_gw
+        otel_gw >> Edge(color="darkgreen", penwidth="2") >> vm
+        otel_gw >> Edge(color="darkgreen", penwidth="2") >> vlogs
+        otel_gw >> Edge(color="darkgreen", penwidth="2") >> tempo
 
-        # --- metrics (Prometheus pull) ---
-        vmagent >> Edge(label="scrape /metrics", color="orange", style="dashed") >> aggregator
-        vmagent >> Edge(color="orange", style="dashed") >> kafka
-        vmagent >> Edge(color="orange", style="dashed") >> postgres
-        vmagent >> Edge(label="remote_write", color="orange") >> vm
+        # Prometheus pull (orange)
+        vmagent >> Edge(label="scrape /metrics", color="orange", style="dashed", penwidth="2") >> aggregator
+        vmagent >> Edge(color="orange", style="dashed", penwidth="2") >> kafka
+        vmagent >> Edge(color="orange", style="dashed", penwidth="2") >> postgres
+        vmagent >> Edge(label="remote_write", color="orange", penwidth="2") >> vm
 
-        # --- oracle app round + CDC fused path ---
-        aggregator >> Edge(color="black") >> oracle_nodes
-        oracle_nodes >> Edge(color="black") >> adapter
-        adapter >> Edge(label="fetch price", color="blue") >> alpaca
-        aggregator >> Edge(label="write answer", color="purple") >> postgres
-        postgres >> Edge(label="CDC (Debezium)", color="purple") >> connect
-        connect >> Edge(color="purple") >> kafka
-        kafka >> Edge(label="Iceberg sink", color="purple") >> connect
-        connect >> Edge(label="parquet rows", color="purple") >> minio
+        # oracle round + external fetch (blue) / app calls (black)
+        aggregator >> Edge(color="black", penwidth="2") >> oracle_nodes
+        oracle_nodes >> Edge(color="black", penwidth="2") >> adapter
+        adapter >> Edge(label="fetch price", color="blue", penwidth="2") >> alpaca
+
+        # fused CDC path (purple)
+        aggregator >> Edge(label="write answer", color="purple", penwidth="2") >> postgres
+        postgres >> Edge(label="CDC (Debezium)", color="purple", penwidth="2") >> connect
+        connect >> Edge(color="purple", penwidth="2") >> kafka
+        kafka >> Edge(label="Iceberg sink", color="purple", penwidth="2") >> connect
+        connect >> Edge(label="parquet", color="purple", penwidth="2") >> minio
         connect >> Edge(style="dashed", color="gray") >> iceberg
 
-        # --- alerting chain ---
-        vmalert >> Edge(label="read rules", color="firebrick", style="dashed") >> vm
-        vmalert >> Edge(label="notify", color="firebrick") >> alertmgr
+        # alerting (firebrick)
+        vmalert >> Edge(label="read rules", color="firebrick", style="dashed", penwidth="2") >> vm
+        vmalert >> Edge(label="notify", color="firebrick", penwidth="2") >> alertmgr
 
-        # --- dashboards ---
-        grafana >> Edge(color="gray") >> vm
-        grafana >> Edge(color="gray") >> vlogs
-        grafana >> Edge(color="gray") >> tempo
+        # dashboards (gray)
+        grafana >> Edge(color="gray", penwidth="2") >> vm
+        grafana >> Edge(color="gray", penwidth="2") >> vlogs
+        grafana >> Edge(color="gray", penwidth="2") >> tempo
+        gw >> Edge(color="black", penwidth="2") >> grafana
 
-        # --- ingress ---
-        gw >> Edge(color="black") >> grafana
+        # ---------- legend (maps edge colours) ----------
+        with Cluster("Legend — data flows", graph_attr=cluster_attr):
+            l1 = Deployment("apps")
+            l2 = Fluentbit("collector")
+            l3 = Prometheus("stores")
+            l4 = PostgreSQL("CDC")
+            l1 >> Edge(label="OTLP push", color="darkgreen", penwidth="2") >> l2
+            l2 >> Edge(label="scrape / pull", color="orange", style="dashed", penwidth="2") >> l3
+            l3 >> Edge(label="alerting", color="firebrick", penwidth="2") >> l4
+            l3 >> Edge(label="dashboards", color="gray", penwidth="2") >> l1
+            l4 >> Edge(label="CDC → MinIO", color="purple", penwidth="2") >> l2
 
-    user >> Edge(label="HTTPS", color="black") >> gw
+    user >> Edge(label="HTTPS", color="black", penwidth="2") >> gw
+    adapter >> Edge(color="blue", penwidth="2") >> alpaca

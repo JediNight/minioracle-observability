@@ -14,6 +14,7 @@ from docx.oxml import OxmlElement
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+DIAGRAM_CONTEXT = os.path.join(REPO, "docs/diagrams/architecture-local-context.png")
 DIAGRAM = os.path.join(REPO, "docs/diagrams/architecture-local.png")
 OUT = os.path.join(HERE, "RFC-local-observability.docx")
 
@@ -296,15 +297,31 @@ para("The entire system runs on a single Cilium-native KIND cluster, provisioned
      "dependency-ordered sync waves. Workloads are organised into three namespaces: the sample "
      "applications (minioracle), the observability stack (observability), and the analytics "
      "data pipeline (datalake).")
-try:
-    doc.add_picture(DIAGRAM, height=Inches(4.6))
-    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    cap = doc.add_paragraph(); cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    cr = cap.add_run("Figure 1 — Local (KIND) architecture: apps → collection → storage → "
-                     "visualize/alert, with the fused CDC path.")
-    cr.italic = True; cr.font.size = Pt(9); cr.font.color.rgb = MUTE
-except Exception as e:
-    para(f"[diagram omitted: {e}]", italic=True, color=MUTE)
+def figure(path, width_in, caption):
+    try:
+        doc.add_picture(path, width=Inches(width_in))
+        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cap = doc.add_paragraph(); cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for (t, b, i, c) in caption:
+            r = cap.add_run(t); r.bold = b; r.italic = i
+            r.font.size = Pt(9); r.font.color.rgb = c or MUTE
+    except Exception as e:
+        para(f"[diagram omitted: {e}]", italic=True, color=MUTE)
+
+# Figure 1 — high-level context (landscape, easy to read)
+figure(DIAGRAM_CONTEXT, 6.6, [
+    ("Figure 1 — Context: the three telemetry pipelines and the fused CDC path. ", False, True, MUTE),
+    ("Green = OTLP push (traces/logs) · orange = Prometheus pull (metrics, vmagent) · "
+     "gray = dashboards · firebrick = alerting · purple = CDC → MinIO · blue = external feed.",
+     False, True, MUTE),
+])
+para("")
+para("The component-level view below shows every service and namespace in detail.")
+# Figure 2 — full detail (portrait, large so labels are legible)
+figure(DIAGRAM, 5.4, [
+    ("Figure 2 — Full component detail across the minioracle, observability, and datalake "
+     "namespaces (same colour legend as Figure 1).", False, True, MUTE),
+])
 
 doc.add_heading("4.2 Platform, CNI, and GitOps", level=2)
 rich([("Cilium", True, False, None),
