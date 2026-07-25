@@ -31,8 +31,8 @@ spec:
         server: https://kubernetes.default.svc
         namespace: datalake
       syncPolicy:
-        # automated sync DISABLED 2026-07-20 to free RAM for the prom-vs-vm
-        # benchmark (docs/plans/2026-07-20-prom-vs-vm-benchmark-design.md).
-        # Restore automated{prune,selfHeal} after the benchmark.
+        automated:
+          prune: true
+          selfHeal: true
         syncOptions:
           - CreateNamespace=true
