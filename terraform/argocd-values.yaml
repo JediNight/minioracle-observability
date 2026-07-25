@@ -9,6 +9,23 @@ configs:
   cm:
     timeout.reconciliation: 5s        # fast local reconcile loop
     kustomize.buildOptions: --enable-helm
+    # On kind there is no LoadBalancer, so a Cilium Gateway stays Programmed=False
+    # (Accepted=True) forever. Treat Accepted=True as Healthy so ArgoCD does not
+    # report the gateway as perpetually Progressing on a local cluster.
+    resource.customizations.health.gateway.networking.k8s.io_Gateway: |
+      hs = {}
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for i, c in ipairs(obj.status.conditions) do
+          if c.type == "Programmed" and c.status == "True" then
+            hs.status = "Healthy"; hs.message = "Gateway programmed"; return hs
+          end
+          if c.type == "Accepted" and c.status == "True" then
+            hs.status = "Healthy"; hs.message = "Gateway accepted (no LB on kind)"; return hs
+          end
+        end
+      end
+      hs.status = "Progressing"; hs.message = "Waiting for Gateway to be accepted"
+      return hs
 
 server:
   service:
