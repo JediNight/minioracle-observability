@@ -236,7 +236,7 @@ table(
         ["FR-2", "Receive telemetry via OTLP", "OpenTelemetry Collector gateway: OTLP gRPC/HTTP front door."],
         ["FR-3", "Support Prometheus-style metrics scraping (pull)", "vmagent service-discovers and scrapes /metrics, remote-writes to VM."],
         ["FR-4", "Provide three independent pipelines (metrics, logs, traces)", "Distinct pipelines with both push and pull ingestion (§4.3)."],
-        ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 5 dashboards, email + dead-man's-switch (§6)."],
+        ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 6 dashboards, email + dead-man's-switch (§5)."],
         ["FR-6", "Provide context + sequence dataflow diagrams", "Architecture diagram (§4.1); context/sequence in the reference-impl design doc."],
         ["FR-7", "SHOULD ship a working proof-of-concept", "Full working stack + a fused CDC analytics path (§4.5–4.6)."],
     ],
@@ -275,6 +275,21 @@ para("The entire system runs on a single Cilium-native KIND cluster, provisioned
      "dependency-ordered sync waves. Workloads are organised into three namespaces: the sample "
      "applications (minioracle), the observability stack (observability), and the analytics "
      "data pipeline (datalake).")
+para("The choices that define the platform, and the reasoning behind each:")
+table(
+    ["Decision", "Choice", "Rationale"],
+    [
+        ["Metrics store", "VictoriaMetrics", "Prometheus-compatible; far lighter; MetricsQL ⊇ PromQL; clusters in prod."],
+        ["Logs store", "VictoriaLogs", "Same operational model as VM; LogsQL; lighter than ELK."],
+        ["Traces store", "Grafana Tempo", "Cheap object-storage backend; trace→logs correlation; no sampling infra."],
+        ["Collection", "OTel Collector + vmagent", "One OTLP front door (push) + Prometheus-style scraping (pull)."],
+        ["Networking", "Cilium + Hubble", "CNI + L7 mesh + a second (network) observability plane via eBPF."],
+        ["Platform", "KIND + Terraform + ArgoCD", "Reproducible from zero; GitOps self-healing."],
+        ["Dashboards", "Terraform grafana provider", "Dashboards-as-code: version-controlled and reviewable."],
+        ["Alerting", "vmalert + Alertmanager", "Prometheus-style rules; state persisted; notifications via email."],
+    ],
+    widths=[1.6, 2.0, 3.0],
+)
 def figure(path, width_in, caption):
     try:
         doc.add_picture(path, width=Inches(width_in))
@@ -389,30 +404,14 @@ para("Each oracle answer is written to Postgres; Debezium (in Kafka Connect) cap
 # ===========================================================================
 # 5. KEY DECISIONS
 # ===========================================================================
-doc.add_heading("5. Key Design Decisions", level=1)
-table(
-    ["Decision", "Choice", "Rationale"],
-    [
-        ["Metrics store", "VictoriaMetrics", "Prometheus-compatible; far lighter; MetricsQL ⊇ PromQL; clusters in prod."],
-        ["Logs store", "VictoriaLogs", "Same operational model as VM; LogsQL; lighter than ELK."],
-        ["Traces store", "Grafana Tempo", "Cheap object-storage backend; trace→logs correlation; no sampling infra."],
-        ["Collection", "OTel Collector + vmagent", "One OTLP front door (push) + Prometheus-style scraping (pull)."],
-        ["Networking", "Cilium + Hubble", "CNI + L7 mesh + a second (network) observability plane via eBPF."],
-        ["Platform", "KIND + Terraform + ArgoCD", "Reproducible from zero; GitOps self-healing."],
-        ["Dashboards", "Terraform grafana provider", "Dashboards-as-code: version-controlled and reviewable."],
-        ["Alerting", "vmalert + Alertmanager", "Prometheus-style rules; state persisted; notifications via email."],
-    ],
-    widths=[1.6, 2.0, 3.0],
-)
-
 # ===========================================================================
-# 6. OPERABILITY
+# 5. OPERABILITY
 # ===========================================================================
-doc.add_heading("6. Operability", level=1)
-doc.add_heading("6.1 Health checks", level=2)
+doc.add_heading("5. Operability", level=1)
+doc.add_heading("5.1 Health checks", level=2)
 para("Every service exposes liveness/readiness probes; ArgoCD reports sync/health per "
      "application. task verify asserts all five telemetry planes plus the CDC path end-to-end.")
-doc.add_heading("6.2 Alert rules (vmalert)", level=2)
+doc.add_heading("5.2 Alert rules (vmalert)", level=2)
 para("The alerts are symptom-based: they page on what a consumer of the oracle would feel, "
      "not on internal causes. That keeps the set small, actionable, and resistant to fatigue "
      "(Google SRE's golden signals; Rob Ewaschuk's rule that a page must be urgent, actionable, "
@@ -437,7 +436,7 @@ table(
          "staleness, so this catches the cause before FeedStale becomes the symptom.", "warning"],
         ["Watchdog", "always firing — vector(1)",
          "Meta-monitoring heartbeat. Its presence proves rule-eval to Alertmanager works; its "
-         "absence is what the dead-man's-switch detects (6.4).", "meta"],
+         "absence is what the dead-man's-switch detects (5.4).", "meta"],
     ],
     widths=[1.3, 1.5, 3.1, 0.8],
 )
@@ -447,7 +446,7 @@ para("Two rules keep the set trustworthy. Every alert has a hold-down window (vm
      "leading indicators (quorum, deviation, upstream errors) are warnings that buy time to act. "
      "Latency and traffic are deliberately left on dashboards, not pages: they are diagnostic, "
      "not independently actionable, and paging on them is a classic source of alert fatigue.")
-doc.add_heading("6.3 Dashboards (provisioned as code)", level=2)
+doc.add_heading("5.3 Dashboards (provisioned as code)", level=2)
 for d in [
     "Platform & Network Health — Hubble flows/drops, scrape targets up, pod memory.",
     "Hubble — eBPF Network & L7 — L7 HTTP RED per workload, error ratio, drops by reason, and "
@@ -458,7 +457,7 @@ for d in [
     "Postgres / CDC Source — including replication-slot lag, the primary CDC SLI.",
 ]:
     bullet(d)
-doc.add_heading("6.4 Notifications and the dead-man's-switch", level=2)
+doc.add_heading("5.4 Notifications and the dead-man's-switch", level=2)
 rich([("Notifications: ", True, False, None),
       ("Alertmanager routes real alerts to a webhook and to email via a local SMTP catcher "
        "(Mailpit) with a browsable inbox — a realistic notification path with no external mail "
@@ -476,7 +475,7 @@ rich([("Dead-man's-switch: ", True, False, None),
 # ===========================================================================
 # 7. ALTERNATIVES CONSIDERED
 # ===========================================================================
-doc.add_heading("7. Alternatives Considered", level=1)
+doc.add_heading("6. Alternatives Considered", level=1)
 table(
     ["Alternative", "Why not (for this local platform)"],
     [
@@ -497,7 +496,7 @@ table(
 # ===========================================================================
 # 9. DRAWBACKS, RISKS & MITIGATIONS
 # ===========================================================================
-doc.add_heading("8. Drawbacks, Risks, and Mitigations", level=1)
+doc.add_heading("7. Drawbacks, Risks, and Mitigations", level=1)
 table(
     ["Risk / drawback", "Likelihood", "Impact", "Mitigation"],
     [
@@ -508,7 +507,7 @@ table(
         ["Local ≠ production — behaviour can differ from a clustered deployment.", "Medium", "Low",
          "Design maps 1:1 to managed/clustered equivalents; a follow-on production RFC covers the deltas."],
         ["Trace/log volume at scale — no sampling configured locally.", "Low", "Medium",
-         "Acceptable at demo scale; sampling is an explicit production open question (§11)."],
+         "Acceptable at demo scale; sampling is an explicit production open question (§10)."],
         ["Learning curve — Cilium/eBPF, GitOps, VM ecosystem are new to some teams.", "Medium", "Low",
          "One-command bring-up; dashboards/alerts as a shared library; piloted, additive adoption."],
     ],
@@ -517,7 +516,7 @@ table(
 # ===========================================================================
 # 10. SECURITY CONSIDERATIONS
 # ===========================================================================
-doc.add_heading("9. Security Considerations", level=1)
+doc.add_heading("8. Security Considerations", level=1)
 for s in [
     "Network policy: a Cilium L7 policy restricts the data-feed-adapter — only oracle-node may "
     "call it, and only GET /price; unauthorized verbs are rejected at L7 and unlabeled pods are "
@@ -535,7 +534,7 @@ for s in [
 # ===========================================================================
 # 10. SUCCESS CRITERIA (DEFINITION OF DONE)
 # ===========================================================================
-doc.add_heading("10. Success Criteria (Definition of Done)", level=1)
+doc.add_heading("9. Success Criteria (Definition of Done)", level=1)
 para("Adoption of this RFC is considered successful when:")
 for s in [
     "task up brings the full stack to healthy from a clean machine, and task verify passes "
@@ -553,7 +552,7 @@ for s in [
 # ===========================================================================
 # 13. OPEN QUESTIONS
 # ===========================================================================
-doc.add_heading("11. Open Questions", level=1)
+doc.add_heading("10. Open Questions", level=1)
 for q in [
     "Retention & cardinality budgets for the shared/production tier (out of scope here, but "
     "should be decided before production).",
