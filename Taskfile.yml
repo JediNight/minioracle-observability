@@ -20,7 +20,7 @@ tasks:
     cmds:
       - |
         missing=0
-        for t in kind kubectl helm kustomize cilium hubble terraform docker uv; do
+        for t in kind kubectl helm kustomize cilium hubble terraform docker uv sops age; do
           if ! command -v "$t" >/dev/null 2>&1; then
             echo "MISSING: $t"; missing=1
           fi
@@ -49,6 +49,27 @@ tasks:
           echo "==> core profile: skipping datalake Connect image build"
         fi
 
+  secrets:
+    desc: 'Ensure the KSOPS age key (secret zero) exists; regenerate + re-encrypt the placeholder if missing.'
+    cmds:
+      - |
+        set -e
+        KEY="$HOME/.config/sops/age/keys.txt"
+        ENC="gitops/apps/resources/secrets/alpaca-creds.enc.yaml"
+        if [ -f "$KEY" ]; then echo "==> age key present ($KEY) — using it"; exit 0; fi
+        echo "==> no age key found — generating KSOPS secret zero at $KEY"
+        mkdir -p "$(dirname "$KEY")"; age-keygen -o "$KEY" 2>/dev/null; chmod 600 "$KEY"
+        RECIP="$(grep -oE 'age1[0-9a-z]+' "$KEY" | head -1)"
+        printf 'creation_rules:\n  - path_regex: gitops/.*\\.enc\\.ya?ml$\n    encrypted_regex: ^(data|stringData)$\n    age: %s\n' "$RECIP" > .sops.yaml
+        printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: alpaca-creds\n  namespace: minioracle\ntype: Opaque\nstringData:\n  ALPACA_API_KEY: REPLACE_WITH_REAL_KEY\n  ALPACA_SECRET_KEY: REPLACE_WITH_REAL_SECRET\n' > "$ENC"
+        SOPS_AGE_KEY_FILE="$KEY" sops --encrypt --in-place "$ENC"
+        echo "==> generated key + re-encrypted the placeholder secret to it (.sops.yaml + $ENC changed in the working tree)."
+
+  secrets-edit:
+    desc: 'Edit the sops-encrypted alpaca secret (decrypts to your editor, re-encrypts on save). Use for real Alpaca creds.'
+    cmds:
+      - SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt" sops gitops/apps/resources/secrets/alpaca-creds.enc.yaml
+
   up:
     desc: 'Zero-to-running local platform. PROFILE=core (default) or full (adds the datalake CDC tier).'
     deps: [check]
@@ -56,6 +77,8 @@ tasks:
       - kind create cluster --config kind-config.yaml
       - task: build-images
         vars: { PROFILE: '{{.PROFILE}}' }
+      # KSOPS secret zero must exist before Terraform provisions the sops-age secret.
+      - task: secrets
       - cd terraform && terraform init -upgrade && terraform apply -auto-approve
       - cilium status --wait
       - task: bootstrap-root

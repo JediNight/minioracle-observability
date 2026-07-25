@@ -46,16 +46,35 @@ resource "null_resource" "local_path_provisioner" {
   }
 }
 
+# 2.5) KSOPS secret zero: the age private key the repo-server uses to decrypt
+#      sops-encrypted secrets. Provisioned out-of-band (NEVER committed) into the
+#      argocd namespace BEFORE ArgoCD, so the repo-server can mount it at startup.
+#      `task secrets` generates the key at ~/.config/sops/age/keys.txt if missing.
+resource "null_resource" "sops_age_secret" {
+  depends_on = [helm_release.cilium]
+  triggers   = { key = filemd5(pathexpand("~/.config/sops/age/keys.txt")) }
+  provisioner "local-exec" {
+    command = <<-EOT
+      kubectl --context ${local.kube_context} create namespace argocd --dry-run=client -o yaml \
+        | kubectl --context ${local.kube_context} apply -f -
+      kubectl --context ${local.kube_context} -n argocd create secret generic sops-age \
+        --from-file=keys.txt=${pathexpand("~/.config/sops/age/keys.txt")} \
+        --dry-run=client -o yaml | kubectl --context ${local.kube_context} apply -f -
+    EOT
+  }
+}
+
 # 3) ArgoCD — now schedulable because Cilium is up. This is the M1 proof:
-#    a GitOps controller running on top of the CNI we just seeded.
+#    a GitOps controller running on top of the CNI we just seeded. The sops-age
+#    secret must exist first (repo-server mounts it), hence the depends_on.
 resource "helm_release" "argocd" {
-  depends_on       = [helm_release.cilium]
+  depends_on       = [helm_release.cilium, null_resource.sops_age_secret]
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
   version          = "10.1.4"
   namespace        = "argocd"
-  create_namespace = true
+  create_namespace = false
   values           = [file("${path.module}/argocd-values.yaml")]
   wait             = true
   timeout          = 600
