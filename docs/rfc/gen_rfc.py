@@ -193,21 +193,19 @@ para("Engineers need a trustworthy way to develop and validate observability loc
      "depending on a shared staging backend or a cloud bill. Today that loop is either "
      "missing or approximated with a partial stack that behaves differently from production.")
 rich([
-    ("Separately, we are evaluating a migration off our Prometheus-centred Grafana stack. "
-     "The pain is rarely Prometheus alone; it is the ", False, False, None),
+    ("Separately, we are evaluating a move off our Prometheus-centred Grafana stack. The pain "
+     "is the ", False, False, None),
     ("operational sprawl and footprint", True, False, None),
-    (": memory pressure, and the Thanos/Cortex machinery needed to scale and retain data. "
-     "VictoriaMetrics keeps the Prometheus interface (scrape, PromQL via MetricsQL, "
-     "remote-write) at a fraction of the footprint, with a clustered mode that scales "
-     "ingest, storage, and query independently. A local reference stack lets teams try the "
-     "target tools with zero migration risk.", False, False, None),
+    (" of the Thanos/Cortex machinery needed to scale and retain data, not Prometheus itself. "
+     "VictoriaMetrics keeps the Prometheus interface (scrape, PromQL, remote-write) at a "
+     "fraction of that footprint, and a local reference stack lets teams try it with zero "
+     "migration risk.", False, False, None),
 ])
 
 # ===========================================================================
 # 2. GOALS / NON-GOALS
 # ===========================================================================
-doc.add_heading("2. Goals and Non-Goals", level=1)
-doc.add_heading("2.1 Goals", level=2)
+doc.add_heading("2. Goals", level=1)
 for g in [
     "Run a complete metrics + logs + traces pipeline on local Kubernetes.",
     "Accept telemetry via OTLP push AND Prometheus-style scraping (pull).",
@@ -217,15 +215,6 @@ for g in [
     "notifications, and monitoring of the monitoring system itself.",
     "Validate the VictoriaMetrics-forward stack as a credible replacement for the "
     "Grafana/Prometheus stack.",
-]:
-    bullet(g)
-doc.add_heading("2.2 Non-Goals", level=2)
-for g in [
-    "This is a local reference platform, not the production deployment. Production sizing "
-    "(clustered VM, managed data services, multi-AZ) is a separate RFC.",
-    "Not a replacement for existing production dashboards on day one; it is the tool teams "
-    "use to build and validate them.",
-    "Not prescribing application code changes beyond standard OpenTelemetry instrumentation.",
 ]:
     bullet(g)
 
