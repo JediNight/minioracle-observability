@@ -50,20 +50,32 @@ tasks:
         fi
 
   secrets:
-    desc: 'Ensure the KSOPS age key (secret zero) exists; regenerate + re-encrypt the placeholder if missing.'
+    desc: 'Ensure a KSOPS age key exists that can decrypt the secret; on a fresh clone, write a placeholder encrypted to your own key.'
     cmds:
       - |
         set -e
         KEY="$HOME/.config/sops/age/keys.txt"
         ENC="gitops/apps/resources/secrets/alpaca-creds.enc.yaml"
-        if [ -f "$KEY" ]; then echo "==> age key present ($KEY) — using it"; exit 0; fi
-        echo "==> no age key found — generating KSOPS secret zero at $KEY"
-        mkdir -p "$(dirname "$KEY")"; age-keygen -o "$KEY" 2>/dev/null; chmod 600 "$KEY"
-        RECIP="$(grep -oE 'age1[0-9a-z]+' "$KEY" | head -1)"
+        # 1) ensure an age key exists (the out-of-band "secret zero")
+        if [ ! -f "$KEY" ]; then
+          echo "==> no age key — generating KSOPS secret zero at $KEY"
+          mkdir -p "$(dirname "$KEY")"; age-keygen -o "$KEY" 2>/dev/null; chmod 600 "$KEY"
+        fi
+        # 2) if THIS key already decrypts the committed secret, nothing to do
+        if SOPS_AGE_KEY_FILE="$KEY" sops -d "$ENC" >/dev/null 2>&1; then
+          echo "==> age key present and decrypts $ENC — using the committed secret as-is"
+          exit 0
+        fi
+        # 3) fresh clone / different key: the committed ciphertext was encrypted to
+        #    someone else's key (you can't read it — by design). Replace it with a
+        #    placeholder encrypted to YOUR key so the stack still bootstraps; the
+        #    adapter runs on graceful fallback until you add real creds.
+        echo "==> your key can't decrypt the committed secret (expected on a clone) — writing a placeholder encrypted to your key"
+        RECIP="$(age-keygen -y "$KEY")"
         printf 'creation_rules:\n  - path_regex: gitops/.*\\.enc\\.ya?ml$\n    encrypted_regex: ^(data|stringData)$\n    age: %s\n' "$RECIP" > .sops.yaml
         printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: alpaca-creds\n  namespace: minioracle\ntype: Opaque\nstringData:\n  ALPACA_API_KEY: REPLACE_WITH_REAL_KEY\n  ALPACA_SECRET_KEY: REPLACE_WITH_REAL_SECRET\n' > "$ENC"
         SOPS_AGE_KEY_FILE="$KEY" sops --encrypt --in-place "$ENC"
-        echo "==> generated key + re-encrypted the placeholder secret to it (.sops.yaml + $ENC changed in the working tree)."
+        echo "==> placeholder written. Run 'task secrets-edit' to add real Alpaca creds; until then the adapter uses its fallback price."
 
   secrets-edit:
     desc: 'Edit the sops-encrypted alpaca secret (decrypts to your editor, re-encrypts on save). Use for real Alpaca creds.'

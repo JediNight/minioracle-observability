@@ -127,17 +127,8 @@ with Diagram(
         grafana >> Edge(color="gray", penwidth="2") >> tempo
         gw >> Edge(color="black", penwidth="2") >> grafana
 
-        # ---------- legend (maps edge colours) ----------
-        with Cluster("Legend — data flows", graph_attr=cluster_attr):
-            l1 = Deployment("apps")
-            l2 = Deployment("collector")
-            l3 = StatefulSet("stores")
-            l4 = PostgreSQL("CDC")
-            l1 >> Edge(label="OTLP push", color="darkgreen", penwidth="2") >> l2
-            l2 >> Edge(label="scrape / pull", color="orange", style="dashed", penwidth="2") >> l3
-            l3 >> Edge(label="alerting", color="firebrick", penwidth="2") >> l4
-            l3 >> Edge(label="dashboards", color="gray", penwidth="2") >> l1
-            l4 >> Edge(label="CDC → MinIO", color="purple", penwidth="2") >> l2
-
+    # Edge colours (see caption): green = OTLP push · orange = Prometheus pull ·
+    # gray = dashboards · firebrick = alerting · purple = CDC → MinIO · blue = external.
+    # (No in-diagram legend: a graph-shaped key was mistaken for real dataflow.)
     user >> Edge(label="HTTPS", color="black", penwidth="2") >> gw
     adapter >> Edge(color="blue", penwidth="2") >> alpaca

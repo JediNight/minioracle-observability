@@ -573,8 +573,12 @@ for s in [
     "Network policy: a Cilium L7 policy restricts the data-feed-adapter — only oracle-node may "
     "call it, and only GET /price; unauthorized verbs are rejected at L7 and unlabeled pods are "
     "dropped at L3. This demonstrates the sidecar-free mesh as an enforcement point.",
-    "Secrets: external API credentials are Kubernetes Secrets referenced via secretKeyRef, never "
-    "baked into images or committed. Production would use a secrets manager + External Secrets.",
+    "Secrets: external API credentials are encrypted at rest in git with sops/age and decrypted in "
+    "the ArgoCD sync loop via KSOPS (a kustomize exec plugin in the repo-server) — plaintext never "
+    "touches the repo, images, or logs. The age private key is the out-of-band secret zero (never "
+    "committed); a clone without it deploys a placeholder and the app degrades gracefully, since the "
+    "adapter's secretKeyRef is marked optional. So the secret pipeline is reproducible without the "
+    "real credentials being reproducible.",
     "Blast radius: this is a local platform; there is no ingress to the public internet beyond the "
     "outbound market-data API call. UIs are reached through the Cilium Gateway (host-mapped) or "
     "port-forward.",
