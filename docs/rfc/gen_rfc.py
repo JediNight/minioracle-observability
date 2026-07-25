@@ -465,8 +465,15 @@ table(
          "Guards the FeedStale blind spot: if the aggregator dies, its metrics vanish and a "
          "max()/ratio rule can no longer fire — absent() catches exactly that.", "critical"],
         ["TargetDown", "up{ns in app/obs/datalake} == 0 for 5m",
-         "Any workload scrape target down (Kafka, Postgres, a store). A warning: a leading "
-         "indicator that is not always directly user-facing.", "warning"],
+         "Catch-all for any workload scrape target down that a named rule below does not cover. "
+         "Warning — a leading indicator, not always directly user-facing.", "warning"],
+        ["PostgresDown", "pg_up == 0 for 2m",
+         "CDC source down — postgres_exporter cannot reach Postgres, so the fused CDC pipeline "
+         "has no source.", "critical"],
+        ["KafkaDown", "up{job=kafka} == 0 for 3m",
+         "CDC backbone down — the Strimzi broker is unreachable; streaming and CDC halt.", "critical"],
+        ["KafkaConnectDown", "up{job=kafka-connect} == 0 for 3m",
+         "Debezium + Iceberg sink down — CDC capture/sink stalls even if Kafka is healthy.", "critical"],
         ["Watchdog", "always firing — vector(1)",
          "Meta-monitoring heartbeat. Its presence proves rule-eval to Alertmanager works; its "
          "absence is what the dead-man's-switch detects (4.4).", "meta"],
@@ -476,7 +483,9 @@ table(
 para("The availability rules are the floor beneath the domain rules. The domain rules assume the "
      "apps are up and exporting; up == 0 and absent(...) catch when they are not — including the "
      "blind spot where a crashed aggregator's series disappear, so a max()/ratio rule silently "
-     "stops evaluating (a no-data result never fires).")
+     "stops evaluating (a no-data result never fires). The datalake rules (Postgres, Kafka, Kafka "
+     "Connect) key off up/pg_up, so they are profile-safe: in the core profile the tier is not "
+     "deployed, those series are absent, and the rules stay quiet rather than false-firing.")
 para("Two rules keep the set trustworthy. Every alert has a hold-down window (vmalert's for:, "
      "2m to 5m for availability) so a single scrape blip cannot page — the condition has to "
      "persist. Severity is tiered by user impact: FeedStale and AppDown are critical because the "

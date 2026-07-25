@@ -91,3 +91,29 @@ server:
                 severity: warning
               annotations:
                 summary: "Scrape target DOWN: job={{ $labels.job }} pod={{ $labels.pod }} ns={{ $labels.namespace }}"
+        # Datalake CDC tier. Profile-safe: these key off up/pg_up, which only exist
+        # when the datalake is deployed (PROFILE=full). In core mode the series are
+        # absent, so no-data -> the rules never false-fire on an intentionally-absent tier.
+        - name: datalake
+          rules:
+            - alert: PostgresDown
+              expr: pg_up == 0
+              for: 2m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Postgres unreachable (pg_up == 0) — the CDC source is down"
+            - alert: KafkaDown
+              expr: up{job="kafka"} == 0
+              for: 3m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Kafka broker DOWN (up{job=kafka} == 0) — CDC / streaming halted"
+            - alert: KafkaConnectDown
+              expr: up{job="kafka-connect"} == 0
+              for: 3m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Kafka Connect DOWN (Debezium + Iceberg sink) — CDC pipeline stalled"

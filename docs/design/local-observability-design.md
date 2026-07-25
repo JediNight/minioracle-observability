@@ -179,12 +179,18 @@ restart.
 | `AppDown` | `up{namespace="minioracle"} == 0` for 2m | critical |
 | `OracleMetricsAbsent` | `absent(oracle_feed_staleness_seconds)` for 2m | critical |
 | `TargetDown` | `up{namespace=~"minioracle\|observability\|datalake"} == 0` for 5m | warning |
+| `PostgresDown` | `pg_up == 0` for 2m | critical |
+| `KafkaDown` | `up{job="kafka"} == 0` for 3m | critical |
+| `KafkaConnectDown` | `up{job="kafka-connect"} == 0` for 3m | critical |
 
 The **`availability`** group is the floor beneath the domain rules: the domain
 rules assume the apps are up and exporting, so `up == 0` (target down) and
 `absent(...)` (series vanished) catch the case where they are not — including the
 blind spot where a crashed aggregator's metrics disappear and a `max()`/ratio rule
-can no longer fire (a no-data result never alerts).
+can no longer fire (a no-data result never alerts). The **`datalake`** group
+(Postgres, Kafka, Kafka Connect) keys off `up`/`pg_up`, so it is **profile-safe**:
+under the `core` profile the datalake tier isn't deployed, those series are absent,
+and the rules stay quiet instead of false-firing on an intentionally-absent tier.
 
 **Email notifications (Mailpit).** Alertmanager's `global.smtp_smarthost` points at
 **Mailpit** (`axllent/mailpit`, ns `observability`), a local SMTP catcher + web UI
