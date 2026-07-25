@@ -229,7 +229,7 @@ table(
         ["FR-2", "Receive telemetry via OTLP", "OpenTelemetry Collector gateway: OTLP gRPC/HTTP front door."],
         ["FR-3", "Support Prometheus-style metrics scraping (pull)", "vmagent service-discovers and scrapes /metrics, remote-writes to VM."],
         ["FR-4", "Provide three independent pipelines (metrics, logs, traces)", "Distinct pipelines with both push and pull ingestion (§3.1)."],
-        ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 6 dashboards, email + dead-man's-switch (§4)."],
+        ["FR-5", "Emit operability signals (health, alerts, dashboards, logs)", "Probes, vmalert rules, 7 dashboards, email + dead-man's-switch (§4)."],
         ["FR-6", "Provide context + sequence dataflow diagrams", "Context (Fig 1), sequence (Fig 3), and deployment (Fig 4) diagrams embedded in §3.1."],
         ["FR-7", "SHOULD ship a working proof-of-concept", "Full working stack + a fused CDC analytics path (§3.4–3.5)."],
     ],
@@ -495,6 +495,10 @@ para("Two rules keep the set trustworthy. Every alert has a hold-down window (vm
      "them is a classic source of alert fatigue.")
 doc.add_heading("4.3 Dashboards (provisioned as code)", level=2)
 for d in [
+    "MiniOracle — Oracle SLIs & Alert Signals — one panel per domain/availability alert "
+    "(FeedStale, TooFewNodes, PriceDeviationSpike, AdapterErrorRateHigh, AppDown) with its "
+    "threshold line, round latency, source live-vs-fallback, the dead-man's-switch, and a "
+    "firing-alerts table. The investigate-here view when an alert pages.",
     "Platform & Network Health — Hubble flows/drops, scrape targets up, pod memory.",
     "Hubble — eBPF Network & L7 — L7 HTTP RED per workload, error ratio, drops by reason, and "
     "flow verdicts; surfaces the policy 403 and injected 503s at the network layer.",

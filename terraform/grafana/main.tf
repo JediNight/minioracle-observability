@@ -48,6 +48,14 @@ resource "grafana_dashboard" "hubble_l7" {
   config_json = file("${path.module}/dashboards/hubble-l7.json")
 }
 
+# Oracle SLIs & alert signals: one panel per domain/availability alert (FeedStale,
+# TooFewNodes, PriceDeviationSpike, AdapterErrorRateHigh, AppDown) with its threshold
+# line, plus a firing-alerts table — the investigate-here view when an alert pages.
+resource "grafana_dashboard" "oracle_slis" {
+  folder      = grafana_folder.minioracle.uid
+  config_json = file("${path.module}/dashboards/minioracle-oracle.json")
+}
+
 output "dashboard_url" {
   # provider's .url already includes the Grafana host
   value = grafana_dashboard.platform_network_health.url

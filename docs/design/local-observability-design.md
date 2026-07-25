@@ -225,15 +225,20 @@ stops the Watchdog webhooks; after ~90s heartbeat-monitor logs
 heartbeats resume, the monitor logs recovery, and the gauge flips back to 0.
 
 **Dashboards** (provisioned as code):
-1. **Platform & Network Health** — Hubble flows/drops, scrape targets up, pod memory.
-2. **Hubble — eBPF Network & L7 Observability** — the network plane made actionable:
+1. **MiniOracle — Oracle SLIs & Alert Signals** — one panel per domain/availability
+   alert (FeedStale, TooFewNodes, PriceDeviationSpike, AdapterErrorRateHigh, AppDown)
+   with its threshold line drawn in, plus round latency, source live-vs-fallback,
+   the dead-man's-switch, and a firing-alerts table. Every alert has a corresponding
+   panel — the investigate-here view when one pages.
+2. **Platform & Network Health** — Hubble flows/drops, scrape targets up, pod memory.
+3. **Hubble — eBPF Network & L7 Observability** — the network plane made actionable:
    L7 HTTP RED per workload (method / status / p50-p95-p99), error ratio, flow
    verdicts, and drops by reason — surfacing the policy `403` and injected `503`s
    at the network layer without app instrumentation.
-3. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.
-4. **Kafka Broker** — controller, under-replicated/offline partitions, throughput.
-5. **Kafka Connect / CDC** — task status, sink/source rates, consumer lag.
-6. **Postgres / CDC Source** — the source side, including replication-slot lag.
+4. **Gateway Ingress** — request/latency/status by backend + Hubble L7 HTTP.
+5. **Kafka Broker** — controller, under-replicated/offline partitions, throughput.
+6. **Kafka Connect / CDC** — task status, sink/source rates, consumer lag.
+7. **Postgres / CDC Source** — the source side, including replication-slot lag.
 
 **Service logs.** All component stdout is shipped by the OTel log-agent DaemonSet
 into VictoriaLogs, queryable in Grafana and correlated to traces by `trace_id`.
