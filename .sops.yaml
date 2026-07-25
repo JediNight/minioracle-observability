@@ -1,0 +1,6 @@
+# sops/age encryption policy. Only the data/stringData of *.enc.yaml under gitops/
+# is encrypted; the rest of the manifest stays readable for review + kustomize.
+creation_rules:
+  - path_regex: gitops/.*\.enc\.ya?ml$
+    encrypted_regex: '^(data|stringData)$'
+    age: age1yxt349ufygk44sph7reazyyu2p3h6je3au4gx28xhx9muv3jl9nsy6wjqu

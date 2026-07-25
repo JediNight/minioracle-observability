@@ -6,3 +6,6 @@ resources:
   - oracle-node.yaml
   - aggregator.yaml
   - adapter-l7-policy.yaml
+# KSOPS: decrypt + emit the alpaca-creds Secret from its sops-encrypted source.
+generators:
+  - ./secrets/ksops-generator.yaml

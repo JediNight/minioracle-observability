@@ -9,3 +9,8 @@ __pycache__/
 # Office temp/lock files
 ~$*
 .~lock.*
+
+# sops age private key (secret zero) + decrypted secrets — never commit
+*.age.key
+age.key
+*.dec.yaml

@@ -8,7 +8,7 @@ configs:
     server.insecure: true            # UI over plain HTTP for local NodePort
   cm:
     timeout.reconciliation: 5s        # fast local reconcile loop
-    kustomize.buildOptions: --enable-helm
+    kustomize.buildOptions: --enable-helm --enable-alpha-plugins --enable-exec
     # On kind there is no LoadBalancer, so a Cilium Gateway stays Programmed=False
     # (Accepted=True) forever. Treat Accepted=True as Healthy so ArgoCD does not
     # report the gateway as perpetually Progressing on a local cluster.
@@ -34,15 +34,45 @@ server:
 
 # Mount the repo into the repo-server so file:// sources resolve (used in M2).
 repoServer:
+  # KSOPS secret management. An init container drops the ksops plugin + a
+  # compatible kustomize into a shared volume; the repo-server mounts them onto
+  # PATH and mounts the age key, so `kustomize build --enable-exec` decrypts
+  # sops-encrypted secrets during the ArgoCD sync loop (no plaintext in git).
+  env:
+    - name: XDG_CONFIG_HOME
+      value: /.config
+    - name: SOPS_AGE_KEY_FILE
+      value: /.config/sops/age/keys.txt
+  initContainers:
+    # Distroless image (no shell): call the ksops binary directly. `ksops install
+    # <dir>` drops the ksops plugin binary; the repo-server's own kustomize 5.x
+    # (which supports --enable-exec) then execs it during builds.
+    - name: install-ksops
+      image: viaductoss/ksops:v4.5.1
+      command: ["/usr/local/bin/ksops", "install", "/custom-tools"]
+      volumeMounts:
+        - mountPath: /custom-tools
+          name: custom-tools
   volumes:
     - name: local-repo
       hostPath:
         path: /mnt/minioracle-observability
         type: Directory
+    - name: custom-tools
+      emptyDir: {}
+    - name: sops-age
+      secret:
+        secretName: sops-age
   volumeMounts:
     - name: local-repo
       mountPath: /mnt/minioracle-observability
       readOnly: true
+    - mountPath: /usr/local/bin/ksops
+      name: custom-tools
+      subPath: ksops
+    - mountPath: /.config/sops/age/keys.txt
+      name: sops-age
+      subPath: keys.txt
 
 # Keep the local footprint small.
 dex:
