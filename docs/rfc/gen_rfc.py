@@ -9,6 +9,7 @@ from docx import Document
 from docx.shared import Pt, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.section import WD_SECTION, WD_ORIENT
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
@@ -319,13 +320,26 @@ para("")
 para("The sequence below traces how telemetry flows through the system for a single "
      "oracle round — the request path, both ingestion planes, the fused CDC branch, and "
      "the operability loop that feeds Grafana.")
+# The wide 12-participant sequence needs more than the 6.8in portrait width or it
+# renders too small to read; put it on its own landscape page (~9.3in usable).
+def _orient(sec, landscape):
+    sec.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
+    w, h = sec.page_width, sec.page_height
+    long_, short_ = max(w, h), min(w, h)
+    sec.page_width, sec.page_height = (long_, short_) if landscape else (short_, long_)
+    m = Inches(0.5) if landscape else Inches(1.0)
+    sec.left_margin = sec.right_margin = m
+    sec.top_margin = sec.bottom_margin = Inches(0.6 if landscape else 1.0)
+
+_orient(doc.add_section(WD_SECTION.NEW_PAGE), landscape=True)
 # Figure 3 — sequence (dataflow), required by the brief alongside the context diagram
-figure(DIAGRAM_SEQ, 6.8, [
+figure(DIAGRAM_SEQ, 9.4, [
     ("Figure 3 — Sequence: one oracle round. PUSH plane = OTLP spans/logs/metrics "
      "(all carry trace_id); PULL plane = vmagent scrape → remote_write; then rule "
      "evaluation → Alertmanager → email, with the alert written back to VictoriaLogs.",
      False, True, MUTE),
 ])
+_orient(doc.add_section(WD_SECTION.NEW_PAGE), landscape=False)
 para("")
 para("Deployment is reproducible from zero and self-healing thereafter. Terraform "
      "handles the imperative bootstrap (the CNI paradox: a CNI-less cluster cannot "
